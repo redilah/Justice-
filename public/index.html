@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Justice King v2.0</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="titlebar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-name">Justice King</span>
+      <span class="badge badge-version">v2.0</span>
+    </div>
+    <div class="titlebar-actions">
+      <span id="statusPill" class="pill pill-idle">Memuat…</span>
+      <button id="stopBtn" class="btn btn-danger-soft" title="Kill-Switch Darurat (Esc 2×)">Stop · Esc 2×</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="nav">
+        <button class="nav-item active" data-tab="overview">Ringkasan</button>
+        <button class="nav-item" data-tab="vision">Layar &amp; Elemen</button>
+        <button class="nav-item" data-tab="activity">Aktivitas</button>
+        <button class="nav-item" data-tab="memory">Memori</button>
+        <button class="nav-item" data-tab="settings">Pengaturan</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="mode-switch">
+          <button id="modeLiveBtn" class="seg active">Live</button>
+          <button id="modeDryBtn" class="seg">Dry-Run</button>
+        </div>
+        <p class="hint">100% Lokal · Tanpa Cloud LLM</p>
+      </div>
+    </aside>
+
+    <main class="content">
+      <!-- Banner Konfirmasi Aksi Berisiko -->
+      <section id="confirmBanner" class="confirm-banner hidden">
+        <div>
+          <strong>Konfirmasi Diperlukan</strong>
+          <p id="confirmReason"></p>
+        </div>
+        <div class="confirm-actions">
+          <button id="confirmApproveBtn" class="btn btn-primary">Izinkan</button>
+          <button id="confirmDenyBtn" class="btn btn-ghost">Batal</button>
+        </div>
+      </section>
+
+      <!-- TAB: RINGKASAN -->
+      <section id="tab-overview" class="tab-panel active">
+        <header class="page-head">
+          <h1>Pusat Kendali</h1>
+          <p class="subtitle">Native Windows Host, SafetyGate bilingual, dan suara lokal instan.</p>
+        </header>
+
+        <div class="stats-grid">
+          <div class="card stat">
+            <span class="stat-label">Native Host</span>
+            <strong id="statNative" class="stat-value">Menyiapkan</strong>
+            <span id="statNativeSub" class="stat-sub">C# STA · SendInput OUR_TAG</span>
+          </div>
+          <div class="card stat">
+            <span class="stat-label">Global Hook</span>
+            <strong id="statHook" class="stat-value">—</strong>
+            <span class="stat-sub">Esc 2× &amp; User Yield</span>
+          </div>
+          <div class="card stat">
+            <span class="stat-label">Engine Suara</span>
+            <strong id="statStt" class="stat-value">—</strong>
+            <span id="statSttSub" class="stat-sub">STT Hibrida ID + EN</span>
+          </div>
+          <div class="card stat">
+            <span class="stat-label">ChangeGate</span>
+            <strong id="statGate" class="stat-value">0 / 0</strong>
+            <span class="stat-sub">Frame disimpan / dilewati</span>
+          </div>
+        </div>
+
+        <div class="card command-card">
+          <label class="card-title" for="commandInput">Uji Perintah Langsung</label>
+          <form id="commandForm" class="command-row">
+            <input id="commandInput" type="text" placeholder="Contoh: buka notepad, scroll bawah, mode dry-run, lihat layar, ingat bahwa…" autocomplete="off">
+            <button type="submit" class="btn btn-primary">Jalankan</button>
+          </form>
+          <div id="commandResult" class="command-result hidden"></div>
+          <div class="chips">
+            <button class="chip" data-cmd="lihat layar">Lihat Layar</button>
+            <button class="chip" data-cmd="mode dry-run">Mode Dry-Run</button>
+            <button class="chip" data-cmd="mode live">Mode Live</button>
+            <button class="chip" data-cmd="scroll bawah">Scroll Bawah</button>
+            <button class="chip" data-cmd="buka notepad">Buka Notepad</button>
+            <button class="chip" data-cmd="cek memori">Cek Memori</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Aktivitas Terbaru</span>
+            <button class="btn-link" data-jump="activity">Lihat semua</button>
+          </div>
+          <ul id="recentActivities" class="activity-list compact"></ul>
+        </div>
+      </section>
+
+      <!-- TAB: LAYAR & ELEMEN -->
+      <section id="tab-vision" class="tab-panel">
+        <header class="page-head row-head">
+          <div>
+            <h1>Layar &amp; Elemen UIA</h1>
+            <p class="subtitle">ChangeGate hemat CPU, masking password otomatis, dan klik berbasis referensi nyata.</p>
+          </div>
+          <div class="head-actions">
+            <button id="toggleObserverBtn" class="btn btn-ghost">Aktifkan Observer</button>
+            <button id="captureBtn" class="btn btn-ghost">Ambil Layar</button>
+            <button id="snapshotBtn" class="btn btn-primary">Pindai UIA</button>
+          </div>
+        </header>
+
+        <div class="vision-grid">
+          <div class="card vision-preview">
+            <div class="card-head">
+              <span class="card-title">Pratinjau ChangeGate</span>
+              <span id="visionMeta" class="muted">Belum ada tangkapan</span>
+            </div>
+            <div class="preview-box">
+              <img id="visionImg" alt="Pratinjau layar" class="hidden">
+              <div id="visionEmpty" class="empty-state">Tekan “Ambil Layar” atau aktifkan Observer.</div>
+            </div>
+          </div>
+
+          <div class="card elements-card">
+            <div class="card-head">
+              <span class="card-title">Elemen Aksesibilitas</span>
+              <span id="snapshotMeta" class="muted">0 elemen</span>
+            </div>
+            <div id="elementsList" class="elements-list">
+              <div class="empty-state">Tekan “Pindai UIA” untuk membaca tombol dan kolom pada jendela aktif.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: AKTIVITAS -->
+      <section id="tab-activity" class="tab-panel">
+        <header class="page-head">
+          <h1>Log Aktivitas</h1>
+          <p class="subtitle">Pembaruan real-time melalui Server-Sent Events (tanpa polling).</p>
+        </header>
+        <div class="card">
+          <ul id="allActivities" class="activity-list"></ul>
+        </div>
+      </section>
+
+      <!-- TAB: MEMORI -->
+      <section id="tab-memory" class="tab-panel">
+        <header class="page-head">
+          <h1>Memori Persisten</h1>
+          <p class="subtitle">Disimpan lokal di <code>gemini.md</code> agar preferensi tetap terjaga antar sesi.</p>
+        </header>
+        <div class="card">
+          <form id="memoryForm" class="command-row">
+            <input id="memoryCategory" type="text" value="Preferensi" class="input-cat" placeholder="Kategori">
+            <input id="memoryText" type="text" placeholder="Tambahkan catatan atau kebiasaan baru…">
+            <button type="submit" class="btn btn-primary">Simpan</button>
+          </form>
+        </div>
+        <div class="card">
+          <ul id="memoryList" class="memory-list"></ul>
+        </div>
+      </section>
+
+      <!-- TAB: PENGATURAN -->
+      <section id="tab-settings" class="tab-panel">
+        <header class="page-head">
+          <h1>Pengaturan &amp; Keamanan</h1>
+          <p class="subtitle">Kontrol perilaku SafetyGate, privasi tangkapan layar, dan interupsi pengguna.</p>
+        </header>
+        <div class="card settings-list">
+          <label class="setting-row">
+            <div>
+              <strong>Konfirmasi Aksi Berisiko (ID + EN)</strong>
+              <span>Minta izin sebelum menekan tombol kirim, hapus, bayar, transfer, atau shortcut sistem sensitif.</span>
+            </div>
+            <input id="optConfirm" type="checkbox" class="toggle">
+          </label>
+          <label class="setting-row">
+            <div>
+              <strong>Masking Kolom Kata Sandi</strong>
+              <span>Hitamkan area <code>IsPassword</code> sebelum tangkapan layar disimpan ke memori.</span>
+            </div>
+            <input id="optMaskPwd" type="checkbox" class="toggle">
+          </label>
+          <label class="setting-row">
+            <div>
+              <strong>User Interrupt Yield</strong>
+              <span>Hentikan aksi agen secara otomatis begitu Anda mengklik atau mengetik sendiri.</span>
+            </div>
+            <input id="optYield" type="checkbox" class="toggle">
+          </label>
+        </div>
+        <div class="card">
+          <div class="card-title">Kebijakan Aktif</div>
+          <p class="policy-copy">Zero Cloud LLM Policy · Zero Paid Token Policy · Global Kill-Switch: tekan <strong>Esc</strong> dua kali dalam 1 detik kapan saja.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

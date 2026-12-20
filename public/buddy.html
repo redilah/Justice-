@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Justice King — Living Buddy</title>
+  <link rel="stylesheet" href="buddy.css">
+</head>
+<body class="buddy-body">
+  <!-- Jejak titik cahaya saat Buddy terbang (adaptasi Flight.swift) -->
+  <div id="trailLayer" class="trail-layer" aria-hidden="true"></div>
+
+  <!-- Kotak sorot target UIA / Dry-Run / Konfirmasi -->
+  <div id="targetBox" class="target-box" aria-hidden="true">
+    <span id="targetLabel" class="target-label"></span>
+  </div>
+
+  <!-- Companion Buddy yang bergerak bebas 60fps dengan translate3d -->
+  <div id="buddyRoot" class="buddy-root state-idle" aria-label="Justice King Buddy">
+    <div id="buddyVisual" class="buddy-visual">
+      <!-- Aura suara saat mendengar -->
+      <div id="voiceAura" class="voice-aura"></div>
+      <!-- Ring spinner berputar saat berpikir / memproses -->
+      <div id="spinRing" class="spin-ring"></div>
+      <!-- Gelombang klik -->
+      <div id="clickRipple" class="click-ripple"></div>
+      <!-- Panah oranye Justice King -->
+      <img src="/Kursor.svg" alt="Justice King" class="buddy-arrow" id="buddyArrow" draggable="false">
+    </div>
+
+    <!-- Pill progres tipis frosted-glass di samping buddy -->
+    <div id="statusPill" class="status-pill hidden">
+      <span id="pillDot" class="pill-dot"></span>
+      <span id="pillText" class="pill-text"></span>
+    </div>
+
+    <!-- Bubble transkrip / jawaban dengan efek type-on -->
+    <div id="speechBubble" class="speech-bubble hidden"></div>
+  </div>
+
+  <script src="vad.js"></script>
+  <script src="buddy.js"></script>
+</body>
+</html>

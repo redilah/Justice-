@@ -1,0 +1,13 @@
+CARA MENJALANKAN JUSTICE AI AGENT:
+=========================================
+
+Cukup klik ganda (double-click) file:
+   JALANKAN_ASISTEN.bat
+
+Terminal akan langsung terbuka dan jendela Asisten Desktop akan otomatis muncul di layar Anda!
+
+Fitur yang tersedia:
+1. Tombol Panah (D-Pad) dengan Kursor Oranye untuk mengontrol mouse & klik.
+2. Tombol Aksi Cepat: Buka WA, YouTube, Kamera, File Explorer, Notepad, Browser.
+3. Obrolan AI: Bisa mengetik atau bicara lewat Mikrofon.
+4. Suara Bahasa Indonesia (TTS) otomatis.
