@@ -152,6 +152,9 @@ public static class JusticeNativeEngine {
   [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+  [DllImport("user32.dll")] private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] private static extern bool PostMessageW(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -538,11 +541,31 @@ public static class JusticeNativeEngine {
           h.ToInt64(), Esc(pn), Esc(wt), RectJson(rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top));
       } else if (action == "focus" || action == "restore") {
         if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
-        SetForegroundWindow(h);
-        Thread.Sleep(100);
+        // Bypass Windows Foreground Lock dari background process dengan AttachThreadInput + Alt-tap ringan bertag OUR_TAG
+        IntPtr curFg = GetForegroundWindow();
+        uint dummyPid = 0;
+        uint curTid = curFg != IntPtr.Zero ? GetWindowThreadProcessId(curFg, out dummyPid) : 0;
+        uint targetTid = GetWindowThreadProcessId(h, out dummyPid);
+        uint myTid = GetCurrentThreadId();
+        bool attachedCur = false, attachedTarget = false;
+        try {
+          if (curTid != 0 && curTid != myTid) attachedCur = AttachThreadInput(myTid, curTid, true);
+          if (targetTid != 0 && targetTid != myTid) attachedTarget = AttachThreadInput(myTid, targetTid, true);
+          BringWindowToTop(h);
+          if (!SetForegroundWindow(h)) {
+            keybd_event(0x12, 0, 0, new UIntPtr(OUR_TAG));
+            keybd_event(0x12, 0, KEYEVENTF_KEYUP, new UIntPtr(OUR_TAG));
+            SetForegroundWindow(h);
+          }
+        } finally {
+          if (attachedTarget) AttachThreadInput(myTid, targetTid, false);
+          if (attachedCur) AttachThreadInput(myTid, curTid, false);
+        }
+        Thread.Sleep(110);
         GetWindowRect(h, out rc);
-        return string.Format("{{\\"ok\\":true,\\"op\\":\\"focus\\",\\"hwnd\\":{0},\\"processName\\":\\"{1}\\",\\"windowTitle\\":\\"{2}\\",\\"verified\\":true,\\"rect\\":{3}}}",
-          h.ToInt64(), Esc(pn), Esc(wt), RectJson(rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top));
+        bool isFg = (GetForegroundWindow() == h);
+        return string.Format("{{\\"ok\\":true,\\"op\\":\\"focus\\",\\"hwnd\\":{0},\\"processName\\":\\"{1}\\",\\"windowTitle\\":\\"{2}\\",\\"verified\\":{3},\\"rect\\":{4}}}",
+          h.ToInt64(), Esc(pn), Esc(wt), isFg ? "true" : "false", RectJson(rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top));
       } else if (action == "close") {
         PostMessageW(h, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         Thread.Sleep(280);

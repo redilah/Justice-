@@ -303,7 +303,7 @@ class JusticeSession extends EventEmitter {
       if (fgRes && fgRes.ok) fg = fgRes;
       if (pkRes && pkRes.ok) {
         speakerPeak = Number(pkRes.peak) || 0;
-        speakerActive = speakerPeak >= (config.SPEAKER_PEAK_THRESHOLD || 0.015);
+        speakerActive = speakerPeak >= (config.SPEAKER_PEAK_THRESHOLD || 0.04);
       }
 
       // Lapis 1 (0ms): buang suara storytelling / narasi YouTube secara diam-diam!
@@ -656,6 +656,22 @@ class JusticeSession extends EventEmitter {
               break;
             }
           }
+          // Jika target shell:AppsFolder atau URI gagal memunculkan jendela, coba fallbackUrl/fallbackTarget!
+          const fb = app.fallbackUrl || app.fallbackTarget || null;
+          if (!verifiedWin && fb && fb !== app.launchTarget) {
+            await this.native.launchExternal(fb, null);
+            for (let i = 0; i < 4; i++) {
+              await new Promise((r) => setTimeout(r, 350));
+              const chk = await this.native.windowControl('focus', {
+                processNames: app.processNames,
+                titleKeywords: app.titleKeywords || []
+              });
+              if (chk && chk.ok) {
+                verifiedWin = chk;
+                break;
+              }
+            }
+          }
         }
         if (verifiedWin && verifiedWin.rect) {
           this.emitCursorTarget(verifiedWin.rect, app.label, { state: 'success' });
@@ -761,10 +777,134 @@ class JusticeSession extends EventEmitter {
         }
         const profile = detectProfile(fg);
         this.emit('cursor', { type: 'motion', kind: 'shortcut', label: 'Kembali' });
-        // Di YouTube / Browser: Alt+Left kembali ke Beranda/halaman sebelumnya!
-        execRes = await this.native.pressCombo('alt+left');
+        // Di WhatsApp: Escape menutup status/preview; di YouTube/Browser: Alt+Left kembali ke Beranda!
+        const combo = profile.id === 'whatsapp' ? 'escape' : 'alt+left';
+        execRes = await this.native.pressCombo(combo);
         this.emit('cursor', { type: 'state', state: execRes && execRes.ok ? 'success' : 'error', label: execRes && execRes.ok ? 'Selesai.' : 'Gagal' });
         return { ok: Boolean(execRes && execRes.ok), reply: execRes && execRes.ok ? 'Selesai.' : 'Gagal.', profile: profile.id, result: execRes };
+      }
+
+      if (type === 'wa_nav') {
+        let fg = null;
+        if (typeof this.native.getForeground === 'function') {
+          try {
+            const res = await this.native.getForeground();
+            if (res && res.ok) fg = res;
+          } catch (_) {}
+        }
+        const winRect = (fg && fg.rect && fg.rect.w > 120) ? fg.rect : { x: 0, y: 0, w: 1920, h: 1080 };
+        const profile = detectProfile(fg);
+        const rail = (profile.navRail && profile.navRail[action.section]) || {
+          rx: 0.025,
+          ry: action.section === 'status' ? 0.17 : action.section === 'channels' ? 0.23 : action.section === 'communities' ? 0.29 : action.section === 'calls' ? 0.35 : action.section === 'settings' ? 0.92 : 0.11,
+          label: action.section || 'Status',
+          alts: action.section === 'status' ? ['Status', 'Updates', 'Pembaruan'] : [action.section]
+        };
+
+        // Lapis 1: UIA Snapshot cepat untuk tab sidebar WA
+        let clickedPoint = null;
+        if (typeof this.native.snapshotUia === 'function') {
+          try {
+            const snapRes = await this.takeSnapshot({ maxElements: 50 });
+            if (snapRes && snapRes.ok) {
+              for (const cand of rail.alts) {
+                const m = this.elements.findBestMatch(cand, snapRes.snapshot);
+                if (m && m.element && m.element.rect) {
+                  clickedPoint = { x: m.element.rect.centerX, y: m.element.rect.centerY, rect: m.element.rect, label: m.element.name || rail.label };
+                  break;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        // Lapis 2: OCR lokal bila UIA tidak menemukan tab
+        if (!clickedPoint && typeof this.native.scanOcr === 'function') {
+          try {
+            const ocr = await this.native.scanOcr();
+            if (ocr && ocr.ok && Array.isArray(ocr.lines)) {
+              const hit = findBestOcrMatch(ocr.lines, rail.label, rail.alts);
+              if (hit && hit.rect) {
+                clickedPoint = { x: hit.rect.centerX, y: hit.rect.centerY, rect: hit.rect, label: hit.text };
+              }
+            }
+          } catch (_) {}
+        }
+
+        // Lapis 3: Fallback bilah ikon vertikal kiri WhatsApp (relatif terhadap ukuran jendela)
+        if (!clickedPoint) {
+          const fx = Math.round(winRect.x + Math.max(24, Math.min(38, winRect.w * rail.rx)));
+          const fy = Math.round(winRect.y + Math.max(60, winRect.h * rail.ry));
+          clickedPoint = { x: fx, y: fy, rect: { x: fx - 18, y: fy - 18, w: 36, h: 36, centerX: fx, centerY: fy }, label: rail.label };
+        }
+
+        this.emitCursorTarget(clickedPoint.rect, clickedPoint.label, { state: 'acting' });
+        execRes = await this.native.clickAt(clickedPoint.x, clickedPoint.y, 'left', 1);
+
+        // Jika pengguna menyebut nama kontak (mis. "lihat status Budi"), tunggu tab Status terbuka lalu klik namanya!
+        if (action.target && execRes && execRes.ok && typeof this.native.scanOcr === 'function') {
+          await new Promise((r) => setTimeout(r, 380));
+          const ocr2 = await this.native.scanOcr();
+          const personHit = ocr2 && ocr2.ok ? findBestOcrMatch(ocr2.lines, action.target) : null;
+          if (!personHit) {
+            this.emit('cursor', { type: 'state', state: 'error', label: 'Tidak ditemukan' });
+            return { ok: false, code: 'TARGET_NOT_FOUND', reply: `Status "${action.target}" tidak terlihat.` };
+          }
+          this.emitCursorTarget(personHit.rect, personHit.text.slice(0, 26), { state: 'success' });
+          await this.native.clickAt(personHit.rect.centerX, personHit.rect.centerY, 'left', 1);
+          return { ok: true, reply: 'Selesai.', target: personHit };
+        }
+
+        this.emit('cursor', { type: 'state', state: execRes && execRes.ok ? 'success' : 'error', label: execRes && execRes.ok ? 'Selesai.' : 'Gagal' });
+        return { ok: Boolean(execRes && execRes.ok), reply: execRes && execRes.ok ? 'Selesai.' : 'Gagal.', point: clickedPoint, result: execRes };
+      }
+
+      if (type === 'wa_status_step') {
+        const dir = action.direction === 'prev' ? 'prev' : 'next';
+        this.emit('cursor', { type: 'motion', kind: 'shortcut', label: dir === 'next' ? 'Status Berikutnya' : 'Status Sebelumnya' });
+        execRes = await this.native.pressCombo(dir === 'next' ? 'right' : 'left');
+        this.emit('cursor', { type: 'state', state: execRes && execRes.ok ? 'success' : 'error', label: execRes && execRes.ok ? 'Selesai.' : 'Gagal' });
+        return { ok: Boolean(execRes && execRes.ok), reply: execRes && execRes.ok ? 'Selesai.' : 'Gagal.', direction: dir, result: execRes };
+      }
+
+      if (type === 'wa_open_chat' || type === 'wa_send_message') {
+        const contact = String(action.contact || '').trim();
+        if (!contact) return { ok: false, reply: 'Nama kontak kosong.' };
+
+        this.emit('cursor', { type: 'motion', kind: 'type', label: `Cari ${contact.slice(0, 18)}…` });
+        await this.native.pressCombo('ctrl+f');
+        await new Promise((r) => setTimeout(r, 140));
+        await this.native.pressCombo('ctrl+a');
+        await this.native.typeText(contact, config.TYPE_GAP_MS);
+        await new Promise((r) => setTimeout(r, 380));
+        await this.native.pressCombo('down');
+        await new Promise((r) => setTimeout(r, 80));
+        execRes = await this.native.pressCombo('return');
+
+        if (type === 'wa_send_message' && action.text) {
+          await new Promise((r) => setTimeout(r, 280));
+          // Pastikan kotak input pesan WA terfokus sebelum mengetik & mengirim
+          let fg = null;
+          if (typeof this.native.getForeground === 'function') {
+            try {
+              const res = await this.native.getForeground();
+              if (res && res.ok) fg = res;
+            } catch (_) {}
+          }
+          const ctx = resolveDefaultClick(fg);
+          await this.native.clickAt(ctx.x, ctx.y, 'left', 1);
+          await new Promise((r) => setTimeout(r, 100));
+          const typeRes = await this.native.typeText(action.text, config.TYPE_GAP_MS);
+          if (!typeRes || !typeRes.ok) {
+            this.emit('cursor', { type: 'state', state: 'error', label: 'Gagal mengetik' });
+            return { ok: false, reply: 'Gagal mengetik pesan.' };
+          }
+          await new Promise((r) => setTimeout(r, 120));
+          execRes = await this.native.pressCombo('return');
+        }
+
+        this.emit('cursor', { type: 'state', state: execRes && execRes.ok ? 'success' : 'error', label: execRes && execRes.ok ? 'Selesai.' : 'Gagal' });
+        return { ok: Boolean(execRes && execRes.ok), reply: execRes && execRes.ok ? 'Selesai.' : 'Gagal.', contact, sent: type === 'wa_send_message' };
       }
 
       if (type === 'press_key') {
@@ -910,6 +1050,17 @@ class JusticeSession extends EventEmitter {
 
       if (type === 'type') {
         this.emit('cursor', { type: 'motion', kind: 'type', label: action.send ? 'Mengetik & kirim…' : 'Mengetik…' });
+        // Bila WhatsApp aktif, pastikan area kolom pesan WA terfokus sebelum mengetik & mengirim!
+        if (typeof this.native.getForeground === 'function') {
+          try {
+            const fg = await this.native.getForeground();
+            if (fg && fg.ok && detectProfile(fg).id === 'whatsapp') {
+              const waInput = resolveDefaultClick(fg);
+              await this.native.clickAt(waInput.x, waInput.y, 'left', 1);
+              await new Promise((r) => setTimeout(r, 80));
+            }
+          } catch (_) {}
+        }
         execRes = await this.native.typeText(action.text, config.TYPE_GAP_MS);
         if (execRes && execRes.ok && action.send) {
           await new Promise((r) => setTimeout(r, 120));

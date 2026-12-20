@@ -550,6 +550,84 @@ async function runAll() {
     assert.ok(mock.calls.some((c) => c[0] === 'pressCombo' && c[1] === 'return'));
   });
 
+  // 15. WhatsApp Lengkap: Status, Geser Status, Tab Nav, Tulis & Kirim WA
+  await test('Grammar & Session mendukung penuh navigasi & status WhatsApp', async () => {
+    const g = new CommandGrammar();
+    assert.strictEqual(g.parse('pencet status').action.type, 'wa_nav');
+    assert.strictEqual(g.parse('buka status Budi').action.target, 'Budi');
+    assert.strictEqual(g.parse('geser status').action.direction, 'next');
+    assert.strictEqual(g.parse('status sebelumnya').action.direction, 'prev');
+    assert.strictEqual(g.parse('tutup status').action.combo, 'escape');
+    assert.strictEqual(g.parse('buka saluran').action.section, 'channels');
+    assert.strictEqual(g.parse('buka chat Andi').action.type, 'wa_open_chat');
+    assert.strictEqual(g.parse('kirim pesan ke Andi bilang sudah sampai').action.type, 'wa_send_message');
+
+    const mock = new MockNativeHost();
+    mock.getForeground = async () => ({ ok: true, processName: 'WhatsApp', windowTitle: 'WhatsApp', rect: { x: 0, y: 0, w: 1200, h: 800 } });
+    mock.clickAt = async (x, y) => { mock.calls.push(['clickAt', x, y]); return { ok: true, x, y }; };
+    mock.scanOcr = async () => ({ ok: true, lines: [] });
+    const session = new JusticeSession({ native: mock, mode: 'live' });
+
+    const rStatus = await session.handleCommand('pencet status');
+    assert.strictEqual(rStatus.ok, true);
+    assert.ok(mock.calls.some((c) => c[0] === 'clickAt'));
+
+    const rStep = await session.handleCommand('geser status');
+    assert.strictEqual(rStep.ok, true);
+    assert.ok(mock.calls.some((c) => c[0] === 'pressCombo' && c[1] === 'right'));
+
+    mock.calls = [];
+    const rType = await session.handleCommand('tulis halo bos dan kirim');
+    assert.strictEqual(rType.ok, true);
+    assert.strictEqual(rType.sent, true);
+    assert.ok(mock.calls.some((c) => c[0] === 'clickAt'), 'Harus fokus input pesan WA dulu');
+    assert.ok(mock.calls.some((c) => c[0] === 'typeText' && c[1] === 'halo bos'));
+    assert.ok(mock.calls.some((c) => c[0] === 'pressCombo' && c[1] === 'return'));
+  });
+
+  // 16. Regresi Bug: Perintah "open ..." EN, koma Whisper, & fallbackUrl open_app
+  await test('Grammar & Session mendukung perintah "open ..." bilingual, domain URL, & fallbackUrl', async () => {
+    const g = new CommandGrammar();
+    assert.strictEqual(g.parse('open, youtube').action.type, 'open_app');
+    assert.strictEqual(g.parse('open status').action.type, 'wa_nav');
+    assert.strictEqual(g.parse('open history').action.type, 'youtube_nav');
+    assert.strictEqual(g.parse('open subscriptions').action.type, 'youtube_nav');
+    assert.strictEqual(g.parse('open menu').action.type, 'youtube_menu');
+    assert.strictEqual(g.parse('open instagram').action.app.key, 'instagram');
+    assert.strictEqual(g.parse('open discord').action.app.key, 'discord');
+    assert.strictEqual(g.parse('open github').action.app.key, 'github');
+    assert.strictEqual(g.parse('open youtube music').action.app.key, 'youtube_music');
+    assert.strictEqual(g.parse('open reddit.com').action.app.launchTarget, 'https://reddit.com');
+
+    // Verifikasi fallbackUrl dipakai jika launchTarget pertama tidak memunculkan jendela
+    const launched = [];
+    const mock = new MockNativeHost();
+    mock.windowControl = async () => ({ ok: false, error: 'not found' });
+    mock.launchExternal = async (target) => { launched.push(target); return { ok: true, launched: target }; };
+    const session = new JusticeSession({ native: mock, mode: 'live' });
+    const res = await session.handleCommand('open discord');
+    assert.strictEqual(res.ok, true);
+    assert.ok(launched.includes('discord:'), 'Harus mencoba URI discord: terlebih dulu');
+    assert.ok(launched.includes('https://discord.com/app'), 'Harus fallback ke URL web bila desktop app tidak muncul');
+  });
+
+  // 17. Regresi Bug: Groq 429 cooldown parser, filter audio sunyi, & bahasa santai ID
+  await test('STT cooldown parser, energy gate, & normalisasi bukain/w.a./you too', () => {
+    const sttMod = require('../core/stt');
+    assert.ok(sttMod.parseRetryAfterMs('Please try again in 14m24s.') > 14 * 60 * 1000);
+    assert.strictEqual(sttMod.hasUsableAudioEnergy(Buffer.alloc(44 + 32000)), false);
+
+    const loudWav = Buffer.alloc(44 + 32000);
+    loudWav.writeInt16LE(1500, 100);
+    assert.strictEqual(sttMod.hasUsableAudioEnergy(loudWav), true);
+
+    const g = new CommandGrammar();
+    assert.strictEqual(g.parse('tolong bukain youtube').action.app.key, 'youtube');
+    assert.strictEqual(g.parse('bukain whatsapp dong').action.app.key, 'whatsapp');
+    assert.strictEqual(g.parse('buka w.a.').action.app.key, 'whatsapp');
+    assert.strictEqual(g.parse('buka you too').action.app.key, 'youtube');
+  });
+
   console.log(`\nHasil: ${passed} PASS, ${failed} FAIL\n`);
   if (failed > 0) process.exit(1);
 }

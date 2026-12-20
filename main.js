@@ -45,7 +45,8 @@ function createCursorWindow() {
 
   cursorWindow.setIgnoreMouseEvents(true, { forward: true });
   cursorWindow.setAlwaysOnTop(true, 'screen-saver');
-  cursorWindow.loadURL(`http://${config.HOST}:${config.PORT}/buddy.html`);
+  const scale = primary.scaleFactor || 1;
+  cursorWindow.loadURL(`http://${config.HOST}:${config.PORT}/buddy.html?scale=${encodeURIComponent(scale)}`);
 
   cursorWindow.webContents.on('did-finish-load', () => {
     cursorWindow.setFocusable(true);
@@ -124,7 +125,17 @@ session.on('dashboard', ({ open }) => {
 
 session.on('cursor', (payload) => {
   if (cursorWindow && !cursorWindow.isDestroyed()) {
-    cursorWindow.webContents.send('justice:cursor-event', payload);
+    const primary = screen.getPrimaryDisplay();
+    const enriched = payload && typeof payload === 'object'
+      ? {
+          ...payload,
+          coordSpace: payload.coordSpace || 'physical',
+          scaleFactor: primary.scaleFactor || 1,
+          originX: primary.bounds.x || 0,
+          originY: primary.bounds.y || 0
+        }
+      : payload;
+    cursorWindow.webContents.send('justice:cursor-event', enriched);
   }
 });
 

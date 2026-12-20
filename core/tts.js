@@ -47,10 +47,12 @@ async function synthesize(text) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const chunks = [];
+    const timer = setTimeout(() => finish(new Error('TTS timeout (>4000ms)')), 4000);
 
     const finish = (err, buf) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       if (err) {
         ttsInstance = null;
         initPromise = null;

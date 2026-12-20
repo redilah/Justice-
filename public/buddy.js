@@ -70,6 +70,36 @@ let bubbleAnim = null;      // { fullText, style, start }
 
 // Status backend (di-cache agar tahu apakah Groq aktif)
 let hasGroqKey = true;
+const URL_SCALE = Number(new URLSearchParams(window.location.search).get('scale')) || 0;
+function toCssCoord(x, y, evt) {
+  const dpr = (evt && evt.scaleFactor) || URL_SCALE || window.devicePixelRatio || 1;
+  if (evt && evt.coordSpace === 'css') return { x, y };
+  // NativeHost (SetProcessDPIAware) memakai piksel fisik (mis. 1920x1200 pada DPI 150%),
+  // sedangkan Electron overlay memakai DIP CSS (mis. 1280x752).
+  const ox = (evt && Number(evt.originX)) || 0;
+  const oy = (evt && Number(evt.originY)) || 0;
+  return {
+    x: Math.round((Number(x) - ox * dpr) / dpr),
+    y: Math.round((Number(y) - oy * dpr) / dpr)
+  };
+}
+function toCssRect(rect, evt) {
+  if (!rect) return null;
+  const dpr = (evt && evt.scaleFactor) || URL_SCALE || window.devicePixelRatio || 1;
+  if (evt && evt.coordSpace === 'css') return rect;
+  const ox = (evt && Number(evt.originX)) || 0;
+  const oy = (evt && Number(evt.originY)) || 0;
+  const x = Math.round((Number(rect.x) - ox * dpr) / dpr);
+  const y = Math.round((Number(rect.y) - oy * dpr) / dpr);
+  const w = Math.round(Number(rect.w) / dpr);
+  const h = Math.round(Number(rect.h) / dpr);
+  return {
+    x: Math.max(0, x),
+    y: Math.max(0, y),
+    w: Math.max(12, Math.min(vw() - Math.max(0, x), w)),
+    h: Math.max(12, Math.min(vh() - Math.max(0, y), h))
+  };
+}
 
 // Audio & TTS
 let audioCtx = null;
@@ -243,7 +273,8 @@ requestAnimationFrame(frameLoop);
 const ALL_STATES = ['idle', 'hover', 'pressed', 'listening', 'thinking', 'acting', 'dryrun', 'confirm', 'success', 'stopped', 'error'];
 
 function setState(state) {
-  modeState = ALL_STATES.includes(state) ? state : 'idle';
+  const mapped = state === 'executing' ? 'acting' : state;
+  modeState = ALL_STATES.includes(mapped) ? mapped : 'idle';
   rootEl.classList.remove(...ALL_STATES.map((s) => `state-${s}`));
   rootEl.classList.add(`state-${modeState}`);
 }
@@ -388,11 +419,15 @@ function handleCursorEvent(evt) {
 
   if (evt.type === 'target' && evt.rect) {
     orbitActive = false;
+    const cssRect = toCssRect(evt.rect, evt);
+    const cssPt = toCssCoord(evt.x ?? (evt.rect.x + evt.rect.w / 2), evt.y ?? (evt.rect.y + evt.rect.h / 2), evt);
     const variant = evt.state === 'confirm' ? 'confirm' : evt.dryRun ? 'dryrun' : 'live';
-    showTargetBox(evt.rect, evt.label, variant, variant === 'confirm' ? 5000 : 1600);
+    if (cssRect) {
+      showTargetBox(cssRect, evt.label, variant, variant === 'confirm' ? 5000 : 1600);
+    }
     setState(evt.state || (evt.dryRun ? 'dryrun' : 'acting'));
     showPill(evt.label || (evt.dryRun ? 'Simulasi target' : 'Menjalankan…'), variant === 'confirm' ? 0 : 1800);
-    flyTo(evt.x, evt.y, {
+    flyTo(cssPt.x, cssPt.y, {
       duration: 340,
       onArrive: () => {
         triggerRipple();
@@ -433,13 +468,13 @@ function handleCursorEvent(evt) {
       triggerRipple();
       setState('success');
       showPill(evt.label || 'Selesai.', 1400);
-      scheduleHome(2200);
+      if (!flight) scheduleHome(2200);
     } else if (evt.state === 'error') {
       orbitActive = false;
       shakeUntil = performance.now() + 320;
       setState('error');
       showPill(evt.label || 'Gagal', 2200);
-      scheduleHome(2500);
+      if (!flight) scheduleHome(2500);
     } else {
       setState(evt.state);
     }
@@ -504,13 +539,18 @@ function speak(text) {
   stopSpeaking();
   isSpeaking = true;
   return new Promise((resolve) => {
+    let settled = false;
     const audio = new Audio(`/api/tts?text=${encodeURIComponent(clean)}`);
     currentAudio = audio;
-    const done = () => {
+    const safetyTimer = setTimeout(done, 6000);
+    function done() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimer);
       if (currentAudio === audio) currentAudio = null;
       isSpeaking = false;
       resolve();
-    };
+    }
     audio.onended = done;
     audio.onerror = done;
     audio.play().catch(done);
@@ -543,22 +583,52 @@ function encodeWav16k(floatSamples, inputRate) {
   return buffer;
 }
 
+async function fetchWithTimeout(url, opts = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...opts, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function transcribeWav(wavBuf, early = false) {
-  const res = await fetch(early ? '/api/voice?early=1' : '/api/voice', {
-    method: 'POST',
-    headers: { 'Content-Type': 'audio/wav' },
-    body: wavBuf
-  });
+  const res = await fetchWithTimeout(
+    early ? '/api/voice?early=1' : '/api/voice',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'audio/wav' },
+      body: wavBuf
+    },
+    8000
+  );
+  if (!res.ok) return { text: '', engine: 'error', latencyMs: 0 };
   const data = await res.json();
   return { text: (data?.text || '').trim(), engine: data?.engine || '', latencyMs: data?.latencyMs || 0 };
 }
 
 async function handleUtterance(samples) {
-  if (!samples || !audioCtx) return;
-  if (samples.length < audioCtx.sampleRate * 0.28) {
+  if (!samples || !audioCtx || isBusy) return;
+  const durSec = samples.length / audioCtx.sampleRate;
+  // Buang klik/pop mic yang terlalu pendek (<0.38s) agar tidak membakar kuota STT
+  if (durSec < 0.38) {
     setState('idle');
     showPill('');
     return;
+  }
+
+  // Hemat kuota Groq Whisper: jika rekaman panjang (>5.5s) saat speaker sedang memutar video,
+  // itu hampir pasti narasi/storytelling YouTube -> buang lokal tanpa memanggil API STT!
+  if (durSec > 5.5) {
+    try {
+      const spk = await fetchWithTimeout('/api/speaker', {}, 800).then((r) => r.json());
+      if (spk && spk.active) {
+        setState('idle');
+        showPill('');
+        return;
+      }
+    } catch (_) {}
   }
 
   isBusy = true;
@@ -580,20 +650,22 @@ async function handleUtterance(samples) {
 
     const transcript = (sttRes?.text || '').trim();
     if (!transcript) {
-      isBusy = false;
       orbitActive = false;
       setState('idle');
       return;
     }
 
     // Tunggu dulu hasil cek server agar suara video YouTube (ignored: true) tidak bikin buddy terbang!
-    const result = await fetch('/api/command', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: transcript, source: 'voice' })
-    }).then((r) => r.json());
-
-    isBusy = false;
+    const cmdRes = await fetchWithTimeout(
+      '/api/command',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: transcript, source: 'voice' })
+      },
+      12000
+    );
+    const result = await cmdRes.json();
 
     // Silent ignore: ini suara YouTube / narasi / storytelling — tetap diam tenang 100%!
     if (result && result.ignored) {
@@ -620,15 +692,16 @@ async function handleUtterance(samples) {
 
     if (result && result.ok && !result.needsConfirmation) {
       setState('success');
-      scheduleHome(result.kind === 'chat' || result.kind === 'answer' ? 4800 : 2000);
+      if (!flight) scheduleHome(result.kind === 'chat' || result.kind === 'answer' ? 4800 : 2000);
     }
   } catch (err) {
-    isBusy = false;
     orbitActive = false;
     shakeUntil = performance.now() + 300;
     setState('error');
     showPill('Gagal memproses', 1800);
     scheduleHome(2200);
+  } finally {
+    isBusy = false;
   }
 }
 
@@ -650,12 +723,12 @@ async function initAudio() {
 
     vad = new window.JusticeVAD.AdaptiveEnergyVAD({
       rate: audioCtx.sampleRate,
-      marginDb: 11.0,
-      minDb: -46.0,
-      startMs: 75,
-      hangoverMs: 320,    // Lebih responsif dari 500ms!
+      marginDb: 13.0,
+      minDb: -38.0,
+      startMs: 90,
+      hangoverMs: 450,    // Cukup agar jeda alami "buka ... YouTube" tidak terpotong dua!
       noiseEscapeMs: 700,
-      earlyPauseMs: 200
+      earlyPauseMs: 220
     });
 
     await audioCtx.audioWorklet.addModule('audio-worklet.js');
@@ -665,7 +738,7 @@ async function initAudio() {
     silentGain.gain.value = 0;
 
     worklet.port.onmessage = (event) => {
-      if (isSpeaking) return;
+      if (isSpeaking || isBusy) return;
       const events = vad.feed(event.data);
       for (const ev of events) {
         if (ev.kind === 'start') {

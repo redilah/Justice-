@@ -136,11 +136,216 @@ const APP_MAP = {
     processNames: ['Code'],
     titleKeywords: ['visual studio code'],
     launchTarget: 'code'
+  },
+  discord: {
+    key: 'discord',
+    label: 'Discord',
+    processNames: ['Discord'],
+    titleKeywords: ['discord'],
+    launchTarget: 'discord:',
+    fallbackUrl: 'https://discord.com/app'
+  },
+  instagram: {
+    key: 'instagram',
+    label: 'Instagram',
+    processNames: ['chrome', 'msedge', 'ApplicationFrameHost'],
+    titleKeywords: ['instagram'],
+    launchTarget: 'https://www.instagram.com'
+  },
+  tiktok: {
+    key: 'tiktok',
+    label: 'TikTok',
+    processNames: ['chrome', 'msedge', 'ApplicationFrameHost'],
+    titleKeywords: ['tiktok'],
+    launchTarget: 'https://www.tiktok.com'
+  },
+  facebook: {
+    key: 'facebook',
+    label: 'Facebook',
+    processNames: ['chrome', 'msedge', 'ApplicationFrameHost'],
+    titleKeywords: ['facebook'],
+    launchTarget: 'https://www.facebook.com'
+  },
+  twitter: {
+    key: 'twitter',
+    label: 'X (Twitter)',
+    processNames: ['chrome', 'msedge', 'ApplicationFrameHost'],
+    titleKeywords: ['twitter', 'x.com', '/ x'],
+    launchTarget: 'https://x.com'
+  },
+  github: {
+    key: 'github',
+    label: 'GitHub',
+    processNames: ['chrome', 'msedge'],
+    titleKeywords: ['github'],
+    launchTarget: 'https://github.com'
+  },
+  gmail: {
+    key: 'gmail',
+    label: 'Gmail',
+    processNames: ['chrome', 'msedge'],
+    titleKeywords: ['gmail', 'inbox'],
+    launchTarget: 'https://mail.google.com'
+  },
+  netflix: {
+    key: 'netflix',
+    label: 'Netflix',
+    processNames: ['chrome', 'msedge', 'ApplicationFrameHost'],
+    titleKeywords: ['netflix'],
+    launchTarget: 'https://www.netflix.com'
+  },
+  chatgpt: {
+    key: 'chatgpt',
+    label: 'ChatGPT',
+    processNames: ['chrome', 'msedge', 'ChatGPT'],
+    titleKeywords: ['chatgpt'],
+    launchTarget: 'https://chatgpt.com'
+  },
+  canva: {
+    key: 'canva',
+    label: 'Canva',
+    processNames: ['chrome', 'msedge', 'Canva'],
+    titleKeywords: ['canva'],
+    launchTarget: 'https://www.canva.com'
+  },
+  google: {
+    key: 'google',
+    label: 'Google',
+    processNames: ['chrome', 'msedge'],
+    titleKeywords: ['google'],
+    launchTarget: 'https://www.google.com'
+  },
+  maps: {
+    key: 'maps',
+    label: 'Google Maps',
+    processNames: ['chrome', 'msedge'],
+    titleKeywords: ['google maps'],
+    launchTarget: 'https://maps.google.com'
+  },
+  drive: {
+    key: 'drive',
+    label: 'Google Drive',
+    processNames: ['chrome', 'msedge'],
+    titleKeywords: ['google drive'],
+    launchTarget: 'https://drive.google.com'
+  },
+  youtube_music: {
+    key: 'youtube_music',
+    label: 'YouTube Music',
+    processNames: ['chrome', 'msedge', 'ApplicationFrameHost'],
+    titleKeywords: ['youtube music'],
+    launchTarget: 'https://music.youtube.com'
+  },
+  word: {
+    key: 'word',
+    label: 'Microsoft Word',
+    processNames: ['WINWORD'],
+    titleKeywords: ['word'],
+    launchTarget: 'winword'
+  },
+  excel: {
+    key: 'excel',
+    label: 'Microsoft Excel',
+    processNames: ['EXCEL'],
+    titleKeywords: ['excel'],
+    launchTarget: 'excel'
+  },
+  powerpoint: {
+    key: 'powerpoint',
+    label: 'PowerPoint',
+    processNames: ['POWERPNT'],
+    titleKeywords: ['powerpoint'],
+    launchTarget: 'powerpnt'
+  },
+  paint: {
+    key: 'paint',
+    label: 'Paint',
+    processNames: ['mspaint'],
+    titleKeywords: ['paint'],
+    launchTarget: 'mspaint.exe'
+  },
+  store: {
+    key: 'store',
+    label: 'Microsoft Store',
+    processNames: ['WinStore.App', 'ApplicationFrameHost'],
+    titleKeywords: ['microsoft store'],
+    launchTarget: 'ms-windows-store:'
+  },
+  taskmgr: {
+    key: 'taskmgr',
+    label: 'Task Manager',
+    processNames: ['Taskmgr'],
+    titleKeywords: ['task manager'],
+    launchTarget: 'taskmgr.exe'
+  },
+  snip: {
+    key: 'snip',
+    label: 'Snipping Tool',
+    processNames: ['SnippingTool', 'ScreenClippingHost'],
+    titleKeywords: ['snipping tool'],
+    launchTarget: 'ms-screenclip:'
+  },
+  photos: {
+    key: 'photos',
+    label: 'Photos',
+    processNames: ['Microsoft.Photos', 'Photos', 'ApplicationFrameHost'],
+    titleKeywords: ['photos', 'foto'],
+    launchTarget: 'ms-photos:'
+  },
+  clock: {
+    key: 'clock',
+    label: 'Jam / Alarm',
+    processNames: ['Time', 'ApplicationFrameHost'],
+    titleKeywords: ['clock', 'jam'],
+    launchTarget: 'ms-clock:'
+  },
+  zoom: {
+    key: 'zoom',
+    label: 'Zoom',
+    processNames: ['Zoom'],
+    titleKeywords: ['zoom'],
+    launchTarget: 'zoommtg:'
+  },
+  steam: {
+    key: 'steam',
+    label: 'Steam',
+    processNames: ['steam'],
+    titleKeywords: ['steam'],
+    launchTarget: 'steam:'
+  },
+  capcut: {
+    key: 'capcut',
+    label: 'CapCut',
+    processNames: ['CapCut'],
+    titleKeywords: ['capcut'],
+    launchTarget: 'capcut:'
+  },
+  vlc: {
+    key: 'vlc',
+    label: 'VLC Media Player',
+    processNames: ['vlc'],
+    titleKeywords: ['vlc'],
+    launchTarget: 'vlc.exe'
+  },
+  outlook: {
+    key: 'outlook',
+    label: 'Outlook',
+    processNames: ['OUTLOOK', 'olk'],
+    titleKeywords: ['outlook'],
+    launchTarget: 'outlookmail:'
+  },
+  control_panel: {
+    key: 'control_panel',
+    label: 'Control Panel',
+    processNames: ['explorer'],
+    titleKeywords: ['control panel'],
+    launchTarget: 'control.exe'
   }
 };
 
 const APP_ALIASES = [
   { re: /\b(?:antigravity|anti\s*gravity|antikrabiti|antigrafity|anti\s*grafity)\b/i, key: 'antigravity' },
+  { re: /\b(?:youtube\s*music|yt\s*music)\b/i, key: 'youtube_music' },
   { re: /\b(?:youtube|you\s*tube|yu\s*tub|yt)\b/i, key: 'youtube' },
   { re: /\b(?:whatsapp|whats\s*app|wa|we\s*a)\b/i, key: 'whatsapp' },
   { re: /\b(?:file\s*explorer|file\s*manager|explorer|folder\s*saya)\b/i, key: 'explorer' },
@@ -156,7 +361,35 @@ const APP_ALIASES = [
   { re: /\b(?:browser|peramban|web)\b/i, key: 'browser' },
   { re: /\b(?:spotify)\b/i, key: 'spotify' },
   { re: /\b(?:telegram)\b/i, key: 'telegram' },
-  { re: /\b(?:vs\s*code|vscode|visual\s*studio\s*code)\b/i, key: 'vscode' }
+  { re: /\b(?:vs\s*code|vscode|visual\s*studio\s*code)\b/i, key: 'vscode' },
+  { re: /\b(?:discord)\b/i, key: 'discord' },
+  { re: /\b(?:instagram|ig)\b/i, key: 'instagram' },
+  { re: /\b(?:tiktok|tik\s*tok)\b/i, key: 'tiktok' },
+  { re: /\b(?:facebook|fb)\b/i, key: 'facebook' },
+  { re: /\b(?:twitter|aplikasi\s+x)\b/i, key: 'twitter' },
+  { re: /\b(?:github|git\s*hub)\b/i, key: 'github' },
+  { re: /\b(?:gmail|email\s*google)\b/i, key: 'gmail' },
+  { re: /\b(?:netflix)\b/i, key: 'netflix' },
+  { re: /\b(?:chatgpt|chat\s*gpt)\b/i, key: 'chatgpt' },
+  { re: /\b(?:canva)\b/i, key: 'canva' },
+  { re: /\b(?:google\s*maps|maps|peta)\b/i, key: 'maps' },
+  { re: /\b(?:google\s*drive|drive)\b/i, key: 'drive' },
+  { re: /\b(?:google)\b/i, key: 'google' },
+  { re: /\b(?:microsoft\s*word|ms\s*word|word)\b/i, key: 'word' },
+  { re: /\b(?:microsoft\s*excel|ms\s*excel|excel)\b/i, key: 'excel' },
+  { re: /\b(?:power\s*point|powerpoint|ppt)\b/i, key: 'powerpoint' },
+  { re: /\b(?:paint|mspaint)\b/i, key: 'paint' },
+  { re: /\b(?:microsoft\s*store|store|toko\s*aplikasi)\b/i, key: 'store' },
+  { re: /\b(?:task\s*manager|pengelola\s*tugas)\b/i, key: 'taskmgr' },
+  { re: /\b(?:snipping\s*tool|screenshot\s*tool|tangkap\s*layar)\b/i, key: 'snip' },
+  { re: /\b(?:photos|galeri|foto)\b/i, key: 'photos' },
+  { re: /\b(?:clock|alarm|timer)\b/i, key: 'clock' },
+  { re: /\b(?:zoom)\b/i, key: 'zoom' },
+  { re: /\b(?:steam)\b/i, key: 'steam' },
+  { re: /\b(?:capcut|cap\s*cut)\b/i, key: 'capcut' },
+  { re: /\b(?:vlc)\b/i, key: 'vlc' },
+  { re: /\b(?:outlook)\b/i, key: 'outlook' },
+  { re: /\b(?:control\s*panel|panel\s*kontrol)\b/i, key: 'control_panel' }
 ];
 
 function normalizeSpeech(input) {
@@ -169,11 +402,11 @@ function normalizeSpeech(input) {
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Normalisasi fonetik Whisper umum
+  // Normalisasi fonetik Whisper umum & kata kerja santai
   s = s
     .replace(/\banti\s*gravity\b|\bantikrabiti\b|\bantigrafity\b/gi, 'antigravity')
-    .replace(/\byou\s*tube\b|\byu\s*tub\b/gi, 'youtube')
-    .replace(/\bwhats\s*app\b|\bwe\s*a\b/gi, 'whatsapp')
+    .replace(/\byou\s*tube\b|\byu\s*tub\b|\byou\s+too\b/gi, 'youtube')
+    .replace(/\bwhats\s*app\b|\bwe\s*a\b|\bw\.a\.?(?=\s|$)/gi, 'whatsapp')
     .replace(/\bpower\s*shell\b/gi, 'powershell')
     .replace(/\bdash\s*board\b/gi, 'dashboard')
     .replace(/\bmini\s*mize\b/gi, 'minimize')
@@ -181,8 +414,13 @@ function normalizeSpeech(input) {
     .replace(/\b(?:skrol|skroll|sekrol|scrol|scoll|skrul)\b/gi, 'scroll')
     .replace(/\b(?:komen|komit)[,\s]+(git\s*hub|github)\b/gi, 'commit GitHub')
     .replace(/\bgit\s+hub\b/gi, 'GitHub')
-    // Hapus koma yang sering disisipkan Whisper tepat setelah kata kerja perintah
-    .replace(/^(tulis|ketik|type|klik|pencet|buka|tutup|scroll|geser)\s*,\s*/i, '$1 ');
+    .replace(/\bbukain\b/gi, 'buka')
+    .replace(/\btutupin\b/gi, 'tutup')
+    .replace(/\bpencetin\b/gi, 'pencet')
+    .replace(/\bklikin\b/gi, 'klik')
+    .replace(/\bgeserin\b/gi, 'geser')
+    // Hapus koma yang sering disisipkan Whisper tepat setelah kata kerja perintah (ID & EN)
+    .replace(/^(tulis|ketik|type|klik|click|pencet|press|buka|open|tutup|close|scroll|geser|play|pause|stop|jeda|cari|search|launch|start)\s*,\s*/i, '$1 ');
 
   return s.trim();
 }
@@ -444,7 +682,61 @@ class CommandGrammar {
       };
     }
 
-    // 8b. Kembali / Keluar dari video & Toggle Media (HARUS di atas window_control agar "keluar dari videonya" tidak menutup browser!)
+    // 8b. Kembali / Keluar dari video, status, & Toggle Media (HARUS di atas window_control agar tidak menutup aplikasi!)
+    if (/^(?:tutup\s+status|keluar(?:\s+dari)?\s+status|close\s+status|tutup\s+story|keluar\s+chat|tutup\s+chat)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'press_key', combo: 'escape', label: 'Tutup Status / Chat' } };
+    }
+    if (/^(?:geser\s+status|status\s+(?:berikutnya|selanjutnya)|next\s+status|lanjut\s+status|pindah\s+status|story\s+berikutnya|next\s+story)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'wa_status_step', direction: 'next', label: 'Status Berikutnya' } };
+    }
+    if (/^(?:status\s+sebelumnya|prev(?:ious)?\s+status|mundur\s+status|kembali\s+status|story\s+sebelumnya|prev\s+story)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'wa_status_step', direction: 'prev', label: 'Status Sebelumnya' } };
+    }
+    if (/^(?:jeda\s+status|pause\s+status|tahan\s+status|stop\s+status)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'press_key', combo: 'space', label: 'Jeda Status' } };
+    }
+    const waStatusPerson = normalized.match(/^(?:buka|pencet|klik|lihat|tonton|cek)\s+(?:status|story)(?:\s+(?:nya|si|dari|milik))?\s+(.+)$/i);
+    if (waStatusPerson && waStatusPerson[1].trim() && !/^(?:wa|whatsapp|berikutnya|selanjutnya|sebelumnya)$/i.test(waStatusPerson[1].trim())) {
+      return {
+        kind: 'action',
+        normalized,
+        action: { type: 'wa_nav', section: 'status', target: waStatusPerson[1].trim(), label: `Status ${waStatusPerson[1].trim().slice(0, 18)}` }
+      };
+    }
+    if (/^(?:(?:buka|open|pencet|klik|click|lihat|show|masuk(?:\s+ke)?|ke|go\s+to|switch\s+to|tab|pindah\s+ke)\s+)?(?:status(?:\s+(?:wa|whatsapp))?|pembaruan(?:\s+(?:wa|whatsapp))?|updates?(?:\s+wa)?|story\s+wa)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'wa_nav', section: 'status', label: 'Status WA' } };
+    }
+    if (/^(?:(?:buka|open|pencet|klik|click|lihat|show|masuk(?:\s+ke)?|go\s+to|switch\s+to|tab|pindah\s+ke)\s+)(?:saluran|channels?)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'wa_nav', section: 'channels', label: 'Saluran WA' } };
+    }
+    if (/^(?:(?:buka|open|pencet|klik|click|lihat|show|masuk(?:\s+ke)?|go\s+to|switch\s+to|tab|pindah\s+ke)\s+)(?:komunitas|communities)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'wa_nav', section: 'communities', label: 'Komunitas WA' } };
+    }
+    if (/^(?:(?:buka|open|pencet|klik|click|lihat|show|masuk(?:\s+ke)?|go\s+to|switch\s+to|tab|pindah\s+ke)\s+)(?:panggilan|calls?)(?:\s+(?:wa|whatsapp))?$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'wa_nav', section: 'calls', label: 'Panggilan WA' } };
+    }
+    if (/^(?:(?:buka|open|pencet|klik|click|lihat|show|masuk(?:\s+ke)?|go\s+to|switch\s+to|tab|pindah\s+ke)\s+)(?:obrolan|chat(?:\s+(?:wa|whatsapp))?|daftar\s+chat)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'wa_nav', section: 'chats', label: 'Chat WA' } };
+    }
+    if (/^(?:pindah\s+)?chat\s+(?:berikutnya|selanjutnya|bawah)|^next\s+chat$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'press_key', combo: 'ctrl+shift+]', label: 'Chat Berikutnya' } };
+    }
+    if (/^(?:pindah\s+)?chat\s+(?:sebelumnya|atas)|^prev(?:ious)?\s+chat$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'press_key', combo: 'ctrl+shift+[', label: 'Chat Sebelumnya' } };
+    }
+    const waOpenChat = normalized.match(/^(?:buka\s+chat|cari\s+chat|cari\s+kontak|cari\s+nomor|chat\s+dengan)\s+(.+)$/i);
+    if (waOpenChat && waOpenChat[1].trim()) {
+      return { kind: 'action', normalized, action: { type: 'wa_open_chat', contact: waOpenChat[1].trim(), label: `Chat ${waOpenChat[1].trim().slice(0, 18)}` } };
+    }
+    const waSendMsg = normalized.match(/^(?:kirim\s+pesan\s+ke|chat\s+ke)\s+(.+?)\s+(?:bilang|tulis|ketik|isi|pesan|kata|:)\s+(.+)$/i);
+    if (waSendMsg && waSendMsg[1].trim() && waSendMsg[2].trim()) {
+      return {
+        kind: 'action',
+        normalized,
+        action: { type: 'wa_send_message', contact: waSendMsg[1].trim(), text: waSendMsg[2].trim(), label: `Kirim ke ${waSendMsg[1].trim().slice(0, 16)}` }
+      };
+    }
+
     if (/^(?:keluar(?:\s+dari)?\s+video(?:nya)?|close\s+video|tutup\s+video(?:nya)?|keluar\s+dari\s+sini|balik(?:\s+ke)?\s+(?:beranda|home|awal|depan)|kembali\s+ke\s+(?:beranda|home|awal|depan))$/i.test(lower)) {
       return { kind: 'action', normalized, action: { type: 'go_back', label: 'Kembali ke Beranda' } };
     }
@@ -489,10 +781,10 @@ class CommandGrammar {
     }
 
     // 10. Kontrol YouTube & Media Lengkap (Lapis 1 — 0ms langsung di tab YouTube/Spotify aktif!)
-    if (/^(?:buka\s+|pencet\s+|klik\s+|tekan\s+|tutup\s+)?(?:garis\s+tiga|menu\s+(?:youtube|garis\s+tiga|kiri(?:\s+atas)?|sidebar|samping)|hamburger(?:\s+menu)?|ikon\s+menu|sidebar\s+youtube)$/i.test(lower)) {
+    if (/^(?:buka\s+|open\s+|pencet\s+|klik\s+|click\s+|tekan\s+|tutup\s+|close\s+)?(?:garis\s+tiga|menu(?:\s+(?:youtube|garis\s+tiga|kiri(?:\s+atas)?|sidebar|samping))?|hamburger(?:\s+menu)?|ikon\s+menu|sidebar\s+youtube)$/i.test(lower)) {
       return { kind: 'action', normalized, action: { type: 'youtube_menu', label: 'Menu YouTube' } };
     }
-    const ytNavMatch = lower.match(/^(?:buka|pencet|klik|tekan|masuk\s+ke|lihat|pergi\s+ke|ke)?\s*(beranda|home|shorts|subscriptions?|langganan|history|riwayat(?:\s+tontonan)?|tonton\s+nanti|watch\s+later|video\s+yang\s+disukai|liked\s+videos?|playlist|daftar\s+putar|koleksi|library|unduhan|downloads?|trending|jelajahi|explore)$/i);
+    const ytNavMatch = lower.match(/^(?:buka|open|pencet|klik|click|tekan|masuk\s+ke|lihat|show|pergi\s+ke|go\s+to|ke)?\s*(beranda|home|shorts|subscriptions?|langganan|history|riwayat(?:\s+tontonan)?|tonton\s+nanti|watch\s+later|video\s+yang\s+disukai|liked\s+videos?|playlist|daftar\s+putar|koleksi|library|unduhan|downloads?|trending|jelajahi|explore)$/i);
     if (ytNavMatch) {
       const target = ytNavMatch[1].trim();
       return { kind: 'action', normalized, action: { type: 'youtube_nav', target, label: `Buka ${target}` } };
@@ -567,6 +859,10 @@ class CommandGrammar {
     }
 
     // 11. Buka aplikasi (YouTube dengan query pencarian juga didukung!)
+    // Cek dulu "open youtube music" agar tidak disalahartikan sebagai search "music" di YouTube!
+    if (/^(?:buka|open|jalankan|start|fokus(?:kan)?(?:\s+ke)?|switch\s+to|pindah\s+ke)\s+(?:youtube\s*music|yt\s*music)$/i.test(lower)) {
+      return { kind: 'action', normalized, action: { type: 'open_app', app: APP_MAP.youtube_music, label: 'Buka YouTube Music' } };
+    }
     const ytSearch = normalized.match(/^(?:buka|open|putar|cari\s+di)\s+youtube(?:\s+(?:dan\s+)?(?:cari|putar|search|play))?\s+(.+)$/i);
     if (ytSearch && ytSearch[1].trim()) {
       const query = ytSearch[1].trim();
@@ -585,14 +881,27 @@ class CommandGrammar {
       };
     }
 
-    const openMatch = normalized.match(/^(?:buka|open|jalankan|start|fokus(?:kan)?(?:\s+ke)?|switch\s+to|pindah\s+ke)\s+(.+)$/i);
+    const openMatch = normalized.match(/^(?:buka|open|launch|jalankan|start|fokus(?:kan)?(?:\s+ke)?|switch\s+to|pindah\s+ke)\s+(.+)$/i);
     if (openMatch) {
-      const target = openMatch[1].trim();
+      const target = openMatch[1].trim().replace(/^(?:aplikasi|app|website|situs|web)\s+/i, '').trim();
       const appSpec = resolveAppSpec(target);
       if (appSpec) {
         return { kind: 'action', normalized, action: { type: 'open_app', app: appSpec, label: `Buka ${appSpec.label}` } };
       }
-      // Jika bukan app dikenal, jangan tebak launch sembarangan — coba klik semantik di UI aktif
+      // Dukungan langsung buka URL/domain valid (mis. "open reddit.com", "buka tokped.id")
+      if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|id|io|ai|dev|co|gov|edu|tv|gg|me|app|xyz|info)$/i.test(target)) {
+        const url = `https://${target.toLowerCase()}`;
+        return {
+          kind: 'action',
+          normalized,
+          action: {
+            type: 'open_app',
+            app: { key: target.toLowerCase(), label: target, processNames: ['chrome', 'msedge'], titleKeywords: [target.split('.')[0]], launchTarget: url },
+            label: `Buka ${target}`
+          }
+        };
+      }
+      // Jika bukan app dikenal, coba klik semantik di UI aktif
       if (/^#(\d+)$/.test(target)) {
         return { kind: 'action', normalized, action: { type: 'act_element', index: Number(target.slice(1)), op: 'invoke', label: `Klik elemen ${target}` } };
       }

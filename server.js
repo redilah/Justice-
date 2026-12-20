@@ -128,6 +128,15 @@ function createServer(sessionInstance = null) {
         return sendJson(res, 200, session.getStatus());
       }
 
+      // WASAPI Speaker Peak cepat (hemat kuota STT dari narasi panjang YouTube)
+      if (req.method === 'GET' && pathname === '/api/speaker') {
+        const pk = typeof session.native.getSpeakerPeak === 'function'
+          ? await session.native.getSpeakerPeak().catch(() => ({ ok: false, peak: 0, active: false }))
+          : { ok: false, peak: 0, active: false };
+        const peak = Number(pk.peak) || 0;
+        return sendJson(res, 200, { ok: Boolean(pk.ok), peak, active: peak >= (config.SPEAKER_PEAK_THRESHOLD || 0.04) });
+      }
+
       // Perintah teks/suara (Zero Cloud LLM Policy)
       if (req.method === 'POST' && pathname === '/api/command') {
         const body = await parseJsonBody(req);

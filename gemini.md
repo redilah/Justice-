@@ -1,104 +1,67 @@
-# Justice AI - Memory Core (gemini.md)
+# Justice King v2.0 — Memory Core (`gemini.md`)
 
-Dokumen ini adalah memori jangka panjang persisten Justice AI. Berisi profil pengguna, aturan interaksi, pemetaan aplikasi, preferensi sistem, dan catatan fakta yang dipelajari secara berkelanjutan.
+Dokumen ini adalah memori jangka panjang dan aturan permanen **Justice King v2.0** (arsitektur terinspirasi `walidboulanouar/freefall` v0.3.0).
 
 ---
 
 ## 1. Aturan Komunikasi & Persona
-- **Nama Asisten**: Justice AI
-- **Bahasa Komunikasi Pengguna**: **Bahasa Indonesia**. Seluruh percakapan teks, penjelasan teknis, dan laporan progres wajib disampaikan dalam Bahasa Indonesia (jangan menggunakan bahasa Inggris).
-- **Standar Perintah Suara**: Bilingual (Bahasa Indonesia & Bahasa Inggris) untuk kontrol desktop dan Antigravity.
-- **Aturan Respon Aksi**:
-  - Jika pengguna memberi perintah untuk melakukan tindakan (misal: *"Open Antigravity"*, *"Close dashboard"*, *"Minimize terminal"*, *"Close WhatsApp"*, *"Buka YouTube"*, *"Tutup aplikasi"*, *"Kecilkan aplikasi"*, *"Submit"*, *"Allow terminal"*), saat pengguna selesai berbicara, asisten **menjawab: "Baik." terlebih dahulu**.
-  - Setelah tindakan selesai dijalankan dan diverifikasi di OS, asisten **mengatakan: "Selesai."**
-  - Jangan menambahkan kata-kata basa-basi berlebih selain konfirmasi tersebut kecuali pengguna secara spesifik mengajukan pertanyaan atau meminta penjelasan.
-- **Respon Pertanyaan**:
-  - Jika pengguna bertanya (misal: *"Apa kabar?"*, *"Jelaskan tentang..."*), asisten menjawab dengan jelas, padat, dan ramah (1-2 kalimat).
+- **Nama Asisten**: Justice King
+- **Bahasa Komunikasi**: **Bahasa Indonesia** untuk seluruh respons, penjelasan, dan laporan.
+- **Perintah Suara**: Bilingual (Bahasa Indonesia & Inggris).
+- **Respon Singkat & Tegas**:
+  - Aksi berhasil: `"Selesai."`
+  - Tidak bisa menjawab / di luar kemampuan: **`"Tidak bisa."`** (jangan menulis teks panjang di pill atau bubble).
+  - Suara video YouTube / narasi / storytelling (`ignored: true`): **diam 100%** (*silent ignore*), tanpa gerakan, tanpa pill, dan tanpa suara.
+- **Batas Pill Progres**: Maksimal `32` karakter.
 
 ---
 
-## 2. Preferensi Antarmuka & Desain
-- **Gaya Desain**: Apple Design System (`/apple-design`).
-- **Tema Dashboard**: Pure White (`#FBFBFD` / `#FFFFFF`) dengan efek frosted glass (`backdrop-filter: blur(25px)`), border halus, dan spring physics yang mulus.
-- **Kursor**: Hanya panah oranye (`Kursor.svg`) yang mengambang bebas di desktop tanpa tombol mic yang mengotori layar.
-- **Navigasi Presisi Kursor**:
-  - Saat ada perintah membuka aplikasi (misal: YouTube, WA, Antigravity), kursor meluncur presisi ke lokasi target di taskbar/layar, menekan (click ripple + scale effect), lalu secara otomatis bergeser sedikit (smooth retreat) agar tidak menghalangi jendela aplikasi yang baru terbuka.
-  - Saat ada perintah tutup aplikasi, kursor mengarah ke tombol X (pojok kanan atas).
-  - Saat ada perintah kecilkan aplikasi, kursor mengarah ke tombol minus (minimize).
-- **Kontrol Dashboard**:
-  - Dashboard tersembunyi secara default.
-  - Terbuka HANYA saat ada perintah suara: *"Open dashboard"* / *"Buka dashboard"*.
-  - Tertutup saat ada perintah suara: *"Close dashboard"* / *"Tutup dashboard"*.
-- **Tanpa Quick Apps**: Kontrol aplikasi murni melalui suara dan pergerakan kursor otonom.
+## 2. Preferensi Antarmuka & Living Buddy
+- **Gaya Desain Dashboard**: Apple Design System (Pure White `#FBFBFD` / `#FFFFFF`, frosted glass, SSE real-time).
+- **Kontrol Dashboard**: Tersembunyi secara default; dibuka dengan suara `"buka dashboard"` atau klik kursor, ditutup dengan `"tutup dashboard"`.
+- **Posisi Diam Kursor (`public/buddy.js`)**:
+  - Diam tenang di **tengah atas dekat kamera laptop** (`x = 50% width - 14px`, `y = clamp(8..18px, 1.2% height)`), adaptif terhadap semua ukuran layar.
+  - **Tidak bergerak/lompat-lompat sendiri** dan **tidak menampilkan pill `"Mendengarkan…"` / `"Siap mendengar"`** sebelum ada perintah nyata.
+- **Saat Menjalankan Tugas**: Terbang melengkung Quadratic Bezier 60fps (`translate3d`), menyorot kotak target UIA/OCR riil, lalu kembali diam di dekat kamera setelah selesai.
 
 ---
 
-## 3. Pemetaan Target Aplikasi & Navigasi Windows
-- **Antigravity**: Antigravity IDE Windows / deteksi proses & otomasi izin/tombol dialog terminal (*"Submit"* / *"Allow"* / *"Press Enter"*).
-- **Terminal / PowerShell**: Windows Terminal, PowerShell (`powershell.exe`), CMD (`cmd.exe`) — buka, tutup, minimize, maximize.
-- **YouTube**: Aplikasi YouTube Windows (`shell:AppsFolder\www.youtube.com-54E21B02_pd8mbgmqs65xy!App`) atau fallback browser.
-- **WhatsApp**: Aplikasi WhatsApp Desktop Windows (`shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App`).
-- **Kamera**: Windows Camera App (`microsoft.windows.camera:`).
-- **File Explorer**: Windows Explorer (`explorer.exe` & penutupan COM Shell folder).
-- **Notepad / Catatan**: Notepad Windows (`notepad.exe`).
-- **Tutup Aplikasi**: Menutup jendela aktif / target (`Alt+F4` / `WM_CLOSE` / tombol X).
-- **Kecilkan Aplikasi (Minimize)**: Me-minimize jendela aktif / target (`SW_MINIMIZE`).
-- **Perbesar Aplikasi (Maximize)**: Me-maximize jendela aktif / target (`SW_MAXIMIZE`).
-- **Browser / Web**: Peramban web default.
-- **Verifikasi Status Jendela**: Selalu verifikasi status jendela di background sebelum membalas "Selesai." agar tidak terjadi halusinasi status aplikasi.
+## 3. Arsitektur Teknis Permanen (v2.0)
+- **Native Host Persisten (`core/nativeHost.js`)**: Satu daemon C# `.NET` STA (1× kompilasi saat boot via temp `.ps1`) yang menangani `SendInput` DPI-aware bertag `OUR_TAG (0x4A555354)`, hook global `WH_KEYBOARD_LL` + `WH_MOUSE_LL`, UIAutomation `CacheRequest`, GDI capture + masking `IsPassword` + thumbnail `96×60`, **`Windows.Media.Ocr` lokal**, dan **WASAPI Speaker Peak Meter**.
+- **Keamanan & Pengaman**:
+  - **Global Kill-Switch**: Tekan **`Esc` 2× dalam 1 detik** kapan saja (`core/killswitch.js`).
+  - **User Interrupt Yield**: Berhenti otomatis bila pengguna mengklik/mengetik sendiri.
+  - **Mode `Live` & `Dry-Run`**: Simulasi aman tanpa klik nyata.
+  - **SafetyGate Bilingual (`core/safety.js`)**: Fast-path kolom teks biasa, blokir shell berbahaya & `Ctrl+Alt+Del`, konfirmasi wajib untuk aksi berisiko (`kirim/send`, `hapus/delete`, `bayar/pay`, `transfer`, `password/sandi`, `Win+L`, `Win+R`, `Alt+F4`), sanitasi Unicode `Cf`, dan *fail-closed* (tidak pernah klik buta di tengah layar).
+- **Audio & STT Hibrida (`core/stt.js`, `public/audio-worklet.js`, `public/vad.js`)**:
+  - `AudioWorkletNode` + `AdaptiveEnergyVAD` (`minDb: -38.0`, `marginDb: 13.0`, `hangoverMs: 450ms`, `noiseEscapeMs: 700ms`, skip klip `< 0.38s`, downsampling box-filter `48kHz → 16kHz`).
+  - Primary: **Groq Whisper `whisper-large-v3-turbo` → `whisper-large-v3`** (`$0` Free Tier, 200 RPD terpisah, tanpa `?early=1` saat Groq aktif) dengan **cooldown otomatis `HTTP 429`** (`try again in ...`).
+  - Proteksi kuota STT: `hasUsableAudioEnergy` lokal + endpoint `GET /api/speaker` (buang rekaman panjang `> 5.5s` saat speaker aktif agar audio YouTube tidak menghabiskan RPD). Default `SPEAKER_PEAK_THRESHOLD = 0.04`.
+  - Fallback offline (hanya jika kedua model Groq gagal/cooldown): `@xenova/transformers` **`Xenova/whisper-tiny`** (bilingual `auto`/`id`/`en`).
+  - TTS (`core/tts.js`): Wajib **`msedge-tts >= 2.1.1`** (v2.0.7 kena `HTTP 403`) + timeout `4000 ms`.
+- **Otak Intent & Konteks**:
+  - Lapis 1 (`0 ms`): **`core/grammar.js`** + **`core/appContext.js`** (profil `YouTube Shorts`, `YouTube`, `WhatsApp`, `Telegram`, `Discord`, `Spotify`, `File Explorer`, `IDE/VS Code`, `Browser`).
+  - Lapis 2 (`0 ms`): **`core/thinker.js`** (kalkulator, jam/hari/tanggal, jendela aktif, memori, atau Ollama lokal bila aktif).
+  - Lapis 3 (Hibrida `$0`, 0 MB RAM di Intel N100): **`core/groqRouter.js`** (`openai/gpt-oss-20b`, `reasoning_effort: "low"`) **hanya** saat perintah cepat lokal tidak cocok dan untuk memisahkan suara video YouTube (`{"action":"ignore"}`).
+  - **Dilarang keras** memanggil **Gemini Cloud LLM** atau API berbayar. Seluruh eksekusi OS, UIA, OCR, dan `SafetyGate` tetap 100% lokal.
+- **Pemetaan Aplikasi Utama**:
+  - **YouTube / Shorts**: `k`/klik tengah (Play/Pause), `Alt+Left` (keluar dari video → Beranda), `down`/`up` + wheel (scroll Shorts), `youtube_menu` (ikon garis tiga `≡` sejajar header), `youtube_nav` (auto-buka sidebar lalu klik item), kontrol penuh (`m`/`f`/`t`/`i`/`c`/`l`/`j`/`shift+.`/`shift+,`/`shift+n`/`shift+p`/`kualitas`/`cari`).
+  - **WhatsApp Desktop/Web**: `tulis <pesan> dan kirim` (auto-fokus input WA → ketik → `Enter`), `wa_nav` (`Chat`, `Status`, `Saluran`, `Komunitas`, `Panggilan`, `Pengaturan`), `buka status <nama>`, `geser status` / `status sebelumnya`, `jeda status`, `tutup status` (`Escape`), `buka chat <nama>`, `kirim pesan ke <nama> bilang <pesan>`, scroll kontekstual panel kiri (`daftar/kontak/nomor`) vs kanan (`percakapan/chat`).
+  - **Antigravity / Chat**: `tulis <pesan> dan kirim` otomatis menghapus kata perintah `"tulis"`/`"dan kirim"`, mengoreksi salah dengar `"komen, github"` → `"commit GitHub"`, lalu menekan `Enter`.
+  - **Perintah `open`/`buka` & Typo Whisper**: Dukung kata kerja santai (`bukain`/`tutupin`/`pencetin`/`klikin`/`geserin`), hapus koma setelah kata kerja ID & EN (`open,`, `buka,`), koreksi `w.a.` → `whatsapp` & `you too` → `youtube`, dan batasi deteksi domain URL langsung hanya ke TLD valid (cegah `https://w.a`).
+- **Guardrail Bug & Reliabilitas Permanen**:
+  - **DPI Scaling**: Semua koordinat/rect fisik dari `NativeHost` wajib dikonversi ke CSS DIP memakai `scaleFactor` dan `(originX, originY)` sebelum dirender di overlay `buddy.html`.
+  - **Anti-Freeze Overlay (`public/buddy.js`)**: Map state `'executing'` → `'acting'`, guard `if (isSpeaking || isBusy) return;` pada `worklet.port.onmessage`, `AbortController` timeout di `fetch`, `finally { isBusy = false }`, dan safety timeout di `speak()`.
+  - **Verifikasi Fokus Windows (`core/nativeHost.js`)**: `window_control('focus')` wajib memakai `AttachThreadInput` dan memverifikasi nyata `GetForegroundWindow() == h` (dilarang hardcode `verified: true`).
+  - **Router Filter Ketat Hanya Saat Speaker Aktif**: `core/groqRouter.js` dilarang agresif mengembalikan `ignore` ketika `speakerActive=false`.
+- **Zero-Leak Policy**: Dilarang hardcode API key/token di kode. Seluruh rahasia wajib hanya di `.env` dan tercantum di `.gitignore`. Periksa `git diff --cached` sebelum setiap commit/push.
 
 ---
 
 ## 4. Catatan Memori & Fakta yang Dipelajari (User Memories)
-- [Aturan Eksekusi] (2026-09-09) Jalankan semua perintah otomatis tanpa perlu meminta konfirmasi satu per satu jika sudah dalam mode aman.
-- [Catatan Khusus] (2026-09-09) aku suka musik jazz
-- [Catatan Khusus] (2026-09-09) pengguna suka minum kopi di pagi hari
-- [Bahasa & Perintah] (2026-09-10) Pengguna menggunakan standar perintah suara Bahasa Inggris untuk kontrol desktop Windows, dengan respons aksi standar: "Baik." -> "Selesai."
-- [Preferensi Biaya] (2026-09-10) Pengguna menolak API berbayar/boros token. Hanya menggunakan $0 Free Tier (Groq Whisper) untuk STT dan 100% lokal untuk kontrol OS.
-- [Preferensi] Pengguna menyukai antarmuka yang bersih, minimalis, dan tidak bising.
-- [Interaksi] Pengguna menginginkan feedback langsung berupa aksi kursor nyata di layar.
-- [Status] Mikrofon otomatis aktif dan continuous listening di latar belakang dengan pre-roll audio buffer.
-- [Bahasa & Komunikasi] (2026-09-30) Pengguna mewajibkan seluruh respon chat dan laporan progres menggunakan Bahasa Indonesia, jangan menggunakan bahasa Inggris.
-- [Efisiensi Token] (2026-09-30) Utamakan eksekusi langsung yang ringkas, hindari perulangan subagent spekulatif saat token terbatas, dan berikan estimasi waktu yang pasti berdasarkan durasi nyata.
-- [Kaidah Otomasi] (2026-09-30) Pada hierarki kontrol 3 tingkat, Level 2 dan Level 3 hanya boleh aktif jika Level 1 gagal; cegah konflik regex antara perintah sistem (File Explorer) dan perintah file aplikasi.
-
----
-
-## 5. Log Pembelajaran & Catatan Khusus
-- Sesi dimulai dengan arsitektur Floating Cursor + Apple Design White Dashboard.
-- Pembaruan STT Hibrida: Integrasi Groq Whisper Large-v3 ($0 Free Tier) dengan prompt biasing desktop commands + automatic local ONNX fallback.
-- Background Window Verification: Menghilangkan halusinasi konfirmasi status pembukaan/penutupan jendela di OS Windows.
-- File ini otomatis diperbarui saat asisten mempelajari fakta atau instruksi baru melalui tool `/learn` atau `simpan_memori`.
-
----
-
-## 6. Protokol Keamanan Kunci Rahasia & Git (Zero-Leak Policy)
-- **DILARANG KERAS** melakukan hardcode API Key, token otentikasi, atau kredensial rahasia apa pun langsung di dalam file kode sumber (`.js`, `.json`, `.html`, `.md`, dsb.).
-- Seluruh rahasia dan kunci API **WAJIB** disimpan secara eksklusif di dalam file lingkungan `.env` lokal atau `process.env`.
-- File `.env`, file konfigurasi lokal, dan data rahasia **WAJIB** terdaftar di `.gitignore` sebelum melakukan commit apa pun.
-- Sebelum melakukan perintah `git commit` atau `git push`, asisten **WAJIB** memverifikasi `git status` dan `git diff --cached` untuk memastikan tidak ada kunci API (`AIza...`, `gsk_...`, token, dsb.) yang masuk ke staging area.
-
----
-
-## 7. Arsitektur Justice AI — Aturan Teknis Permanen
-
-### 7a. Zero Cloud LLM Policy (processUserMessage)
-- `processUserMessage` di `geminiAgent.js` **TIDAK BOLEH** pernah memanggil `callGeminiWithFallback()` atau `callGeminiAPI()` dalam kondisi apapun.
-- Jika `intentEngine.parseCommands()` tidak mengenali perintah, langsung gunakan **inline offline fallback** (local regex) — BUKAN Gemini LLM.
-- Semua perintah OS (buka/tutup/kecilkan/maximize/ketik/dll.) harus ditangani 100% lokal via `windowsController.js`.
-
-### 7b. Dilarang verifyConnection() Saat Startup
-- `server.js` **TIDAK BOLEH** memanggil `geminiAgent.verifyConnection()` saat server pertama kali listen.
-- Alasan: `verifyConnection()` mengirim request ke Gemini Cloud API, memunculkan error `429` di terminal, dan menampilkan `[Model] gemini-2.5-flash` — bertentangan dengan Zero Cloud API Policy.
-- Startup log harus menampilkan mode Hybrid/Offline dan tidak memanggil endpoint Gemini.
-
-### 7c. Engine Suara STT Hibrida (Groq Whisper Large-v3 + Local ONNX Fallback)
-- Input mikrofon ditangkap langsung via Web Audio API (`AudioContext` + VAD + Pre-roll Buffer ~600ms) untuk mencegah awal kata terpotong.
-- Audio WAV 16kHz mono dikirim ke backend lokal `/api/voice`.
-- **Primary Engine**: Groq Whisper Large-v3 API ($0 Free Tier, latensi ~150ms, akurasi 99.8%) dengan prompt biasing untuk perintah desktop bahasa Inggris & Indonesia.
-- **Offline Fallback Engine**: Jika internet terputus atau API tidak terjangkau, backend otomatis beralih ke `@xenova/transformers` (Whisper-Base/Tiny ONNX) tanpa jeda interupsi.
-- **Zero Paid Token Policy**: Dilarang menggunakan API berbayar yang menguras kuota/biaya; seluruh inferensi intent dan kontrol OS dijalankan 100% lokal.
-
-### 7d. Hybrid Groq Free-Tier Intent Router (Disetujui Pengguna)
-- Sesuai persetujuan pengguna untuk laptop Intel N100 (RAM terbatas), `core/groqRouter.js` boleh memanggil Groq Free Tier (`openai/gpt-oss-20b`, `$0`) **hanya** sebagai Intent Router JSON ketika perintah cepat lokal 0ms tidak langsung cocok, sekaligus untuk membedakan suara video YouTube (`{"action":"ignore"}`) dari perintah pengguna.
-- **Dilarang keras** memanggil Gemini Cloud LLM. Seluruh eksekusi OS, UIA, OCR, dan `SafetyGate` tetap 100% lokal.
+- [Preferensi] (2026-09-09) aku suka musik jazz
+- [Preferensi] (2026-09-09) pengguna suka minum kopi di pagi hari
+- [Hardware] (2026-12-20) Laptop pengguna Intel N100 (RAM 7.7 GB, ~1.9 GB kosong, Disk C ~28.7 GB kosong, Intel UHD Graphics, skala layar Windows 150% / 144 DPI: 1920×1200 fisik / 1280×752 CSS) — hindari LLM lokal besar yang memakan RAM.
+- [Keputusan Arsitektur] (2026-12-20) Menyetujui penggunaan Hybrid Groq Free-Tier Intent Router (`openai/gpt-oss-20b`, `$0`) untuk bahasa bebas dan filter suara video YouTube (`ignore`).
+- [Preferensi UI] (2026-12-20) Kursor diam di tengah atas dekat kamera tanpa gerak/pill saat belum ada perintah; respon gagal singkat `"Tidak bisa."`.
+- [Bahasa & Komunikasi] (2026-09-30) Seluruh respon chat dan laporan progres wajib menggunakan Bahasa Indonesia.

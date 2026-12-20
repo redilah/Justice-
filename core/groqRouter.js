@@ -17,9 +17,9 @@ const SYSTEM_PROMPT = `Kamu adalah Intent Router cepat & super pintar untuk asis
 Tugasmu mengubah ucapan pengguna menjadi SATU objek JSON aksi yang paling tepat berdasarkan aplikasi yang sedang aktif.
 
 ATURAN KRUSIAL PEMISAH SUARA YOUTUBE / VIDEO:
-- Jika ucapan tampak seperti potongan narasi video YouTube, storytelling, dialog film, podcast, lirik lagu, berita, komentar panjang, atau kalimat yang BUKAN perintah/pertanyaan langsung ke asisten -> WAJIB kembalikan {"action":"ignore"}.
-- Apalagi jika speakerActive=true, bersikaplah SANGAT ketat: abaikan (ignore) semua kalimat cerita, penjelasan, atau percakapan acak.
-- Hanya terima perintah langsung, singkat, atau pertanyaan langsung ke asisten.
+- Jika speakerActive=true DAN ucapan tampak seperti potongan narasi video YouTube, storytelling, dialog film, podcast, lirik lagu, berita, komentar panjang, atau kalimat acak -> WAJIB kembalikan {"action":"ignore"}.
+- Jika speakerActive=false (tidak ada audio video/speaker yang terdengar), JANGAN mengabaikan perintah pengguna! Berusahalah memahami maksud perintah meskipun bahasa santai/campuran ID+EN/typo Whisper.
+- Hanya kembalikan {"action":"ignore"} saat speakerActive=false bila ucapan benar-benar gumaman/potongan kata tak bermakna sama sekali.
 
 DAFTAR AKSI JSON YANG VALID (pilih satu saja):
 1. {"action":"ignore"}
@@ -39,7 +39,11 @@ DAFTAR AKSI JSON YANG VALID (pilih satu saja):
 10. {"action":"youtube_quality","quality":"1080p|720p|480p|360p|2160p|auto"}
 10b. {"action":"youtube_menu"}  -> klik tombol garis tiga / menu sidebar kiri atas YouTube
 10c. {"action":"youtube_nav","target":"Beranda|Shorts|Subscriptions|History|Watch later|Liked videos|Playlists|Downloads|Settings"} -> buka item menu sidebar YouTube (otomatis buka garis tiga bila tertutup)
-11. {"action":"open_app","app":"youtube|whatsapp|antigravity|terminal|powershell|cmd|camera|explorer|notepad|calculator|settings|chrome|edge|browser|spotify|telegram|vscode"}
+10d. {"action":"wa_nav","section":"chats|status|channels|communities|calls|settings","target":"nama orang opsional bila buka status orang tertentu"} -> navigasi tab WhatsApp (Chat, Status/Pembaruan, Saluran, Komunitas, Panggilan)
+10e. {"action":"wa_status_step","direction":"next|prev"} -> geser ke status/story WhatsApp berikutnya atau sebelumnya
+10f. {"action":"wa_open_chat","contact":"nama atau nomor"} -> cari & buka chat WhatsApp
+10g. {"action":"wa_send_message","contact":"nama atau nomor","text":"isi pesan"} -> cari kontak lalu ketik & kirim pesan WA
+11. {"action":"open_app","app":"youtube|youtube_music|whatsapp|antigravity|terminal|powershell|cmd|camera|explorer|notepad|calculator|settings|chrome|edge|browser|spotify|telegram|vscode|discord|instagram|tiktok|facebook|twitter|github|gmail|netflix|chatgpt|canva|google|maps|drive|word|excel|powerpoint|paint|store|taskmgr|snip|photos|clock|zoom|steam|capcut|vlc|outlook|control_panel"}
 12. {"action":"window_control","op":"minimize|maximize|close|focus","app":""}
 13. {"action":"dashboard_open"} | {"action":"dashboard_close"} | {"action":"stop_assistant"} | {"action":"mode_set","mode":"live|dry-run"}
 14. {"action":"memory_save","text":"isi"}
@@ -53,6 +57,9 @@ CONTOH:
 - "geser dikit ke atas" -> {"action":"scroll","direction":"up","zone":"default","notches":2}
 - "tulis commit github dan kirim" -> {"action":"type","text":"commit GitHub","send":true}
 - "ketik halo apa kabar lalu kirim" -> {"action":"type","text":"halo apa kabar","send":true}
+- "pencet status dong" (WhatsApp) -> {"action":"wa_nav","section":"status"}
+- "geser status selanjutnya" (WhatsApp) -> {"action":"wa_status_step","direction":"next"}
+- "lihat status budi" (WhatsApp) -> {"action":"wa_nav","section":"status","target":"budi"}
 - "lihat daftar kontak di bawah" (WhatsApp) -> {"action":"scroll","direction":"down","zone":"list","notches":5}
 - "putar video tentang belajar python" -> {"action":"semantic_click","target":"belajar python"}
 - "hari ini kita bakal bahas kenapa karakter anime ini paling kuat di tahun 2026" -> {"action":"ignore"}
@@ -167,6 +174,36 @@ function mapRouterJsonToAction(parsed, context = {}) {
   }
   if (act === 'youtube_nav' && parsed.target) {
     return { kind: 'action', action: { type: 'youtube_nav', target: String(parsed.target).slice(0, 48), label: `Buka ${String(parsed.target).slice(0, 20)}` } };
+  }
+  if (act === 'wa_nav' && parsed.section) {
+    const sec = ['chats', 'status', 'channels', 'communities', 'calls', 'settings'].includes(parsed.section) ? parsed.section : 'chats';
+    return {
+      kind: 'action',
+      action: {
+        type: 'wa_nav',
+        section: sec,
+        target: parsed.target ? String(parsed.target).trim().slice(0, 48) : '',
+        label: `WA ${sec}`
+      }
+    };
+  }
+  if (act === 'wa_status_step') {
+    const dir = parsed.direction === 'prev' ? 'prev' : 'next';
+    return { kind: 'action', action: { type: 'wa_status_step', direction: dir, label: dir === 'next' ? 'Status Berikutnya' : 'Status Sebelumnya' } };
+  }
+  if (act === 'wa_open_chat' && parsed.contact) {
+    return { kind: 'action', action: { type: 'wa_open_chat', contact: String(parsed.contact).trim().slice(0, 60), label: `Chat ${String(parsed.contact).trim().slice(0, 18)}` } };
+  }
+  if (act === 'wa_send_message' && parsed.contact && parsed.text) {
+    return {
+      kind: 'action',
+      action: {
+        type: 'wa_send_message',
+        contact: String(parsed.contact).trim().slice(0, 60),
+        text: String(parsed.text).trim().slice(0, 1000),
+        label: `Kirim ke ${String(parsed.contact).trim().slice(0, 16)}`
+      }
+    };
   }
   if (act === 'open_app' && parsed.app) {
     const spec = APP_MAP[String(parsed.app).toLowerCase().trim()];

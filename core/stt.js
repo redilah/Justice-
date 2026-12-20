@@ -105,47 +105,93 @@ function normalizeFloat32Audio(samples) {
   return arr;
 }
 
+const GROQ_STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+const modelCooldownUntil = new Map(); // model -> epoch ms
+
+function parseRetryAfterMs(errText) {
+  const m = String(errText || '').match(/try again in\s+(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?/i);
+  if (!m) return 5 * 60 * 1000;
+  const h = Number(m[1] || 0);
+  const min = Number(m[2] || 0);
+  const s = Number(m[3] || 0);
+  const total = (h * 3600 + min * 60 + s) * 1000;
+  return total > 0 ? Math.min(total, 60 * 60 * 1000) : 5 * 60 * 1000;
+}
+
+function getAvailableGroqModels() {
+  const now = Date.now();
+  return GROQ_STT_MODELS.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+}
+
+function hasUsableAudioEnergy(wavBuffer) {
+  if (!wavBuffer || wavBuffer.length <= 44 + 6400) return false; // < ~0.2s pada 16kHz 16-bit mono
+  let maxAbs = 0;
+  const end = Math.min(wavBuffer.length - 1, 44 + 160000);
+  for (let i = 44; i < end; i += 2) {
+    const sample = Math.abs(wavBuffer.readInt16LE(i));
+    if (sample > maxAbs) maxAbs = sample;
+    if (maxAbs >= 260) return true; // ~-42 dBFS cukup untuk bicara
+  }
+  return maxAbs >= 260;
+}
+
 async function transcribeWithGroq(audioBuffer, options = {}) {
   if (!config.GROQ_API_KEY) {
     throw new Error('GROQ_API_KEY tidak tersedia');
   }
-  const startedAt = Date.now();
-  const formData = new FormData();
-  formData.append('file', new Blob([audioBuffer], { type: 'audio/wav' }), 'audio.wav');
-  formData.append('model', 'whisper-large-v3');
-  formData.append('temperature', '0');
-
-  const lang = options.language || config.STT_LANGUAGE || 'auto';
-  if (lang === 'id' || lang === 'en') {
-    formData.append('language', lang);
+  const models = options.model ? [options.model] : getAvailableGroqModels();
+  if (models.length === 0) {
+    throw new Error('Semua model Groq STT sedang cooldown 429');
   }
-  formData.append(
-    'prompt',
-    'Justice King voice commands (ID & EN): buka dashboard, tutup dashboard, buka YouTube, buka WhatsApp, buka Antigravity, kecilkan, perbesar, tutup, scroll bawah, scroll atas, lagi, sedikit lagi, allow, proceed, deny, stop, berhenti, ya, batal, ingat bahwa.'
-  );
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4500);
-  try {
-    const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${config.GROQ_API_KEY}` },
-      body: formData,
-      signal: controller.signal
-    });
-    if (!res.ok) {
-      const msg = await res.text().catch(() => '');
-      throw new Error(`Groq HTTP ${res.status}: ${msg.slice(0, 120)}`);
+  let lastErr = null;
+  for (const model of models) {
+    const startedAt = Date.now();
+    const formData = new FormData();
+    formData.append('file', new Blob([audioBuffer], { type: 'audio/wav' }), 'audio.wav');
+    formData.append('model', model);
+    formData.append('temperature', '0');
+
+    const lang = options.language || config.STT_LANGUAGE || 'auto';
+    if (lang === 'id' || lang === 'en') {
+      formData.append('language', lang);
     }
-    const data = await res.json();
-    return {
-      text: cleanTranscript(data?.text || ''),
-      engine: 'groq-whisper-large-v3',
-      latencyMs: Date.now() - startedAt
-    };
-  } finally {
-    clearTimeout(timeout);
+    formData.append(
+      'prompt',
+      'Justice King voice commands (ID & EN): buka YouTube, buka WhatsApp, buka kalkulator, buka Spotify, buka Instagram, open YouTube, open WhatsApp, buka dashboard, tutup dashboard, kecilkan, perbesar, tutup, scroll bawah, scroll atas, geser lagi, jeda, pause, play, keluar dari videonya, pencet status, geser status, tulis dan kirim, stop, berhenti, ya, batal.'
+    );
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${config.GROQ_API_KEY}` },
+        body: formData,
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        const msg = await res.text().catch(() => '');
+        if (res.status === 429) {
+          const waitMs = parseRetryAfterMs(msg);
+          modelCooldownUntil.set(model, Date.now() + waitMs);
+        }
+        lastErr = new Error(`Groq ${model} HTTP ${res.status}: ${msg.slice(0, 120)}`);
+        continue;
+      }
+      const data = await res.json();
+      return {
+        text: cleanTranscript(data?.text || ''),
+        engine: `groq-${model}`,
+        latencyMs: Date.now() - startedAt
+      };
+    } catch (err) {
+      lastErr = err;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  throw lastErr || new Error('Semua model Groq STT gagal');
 }
 
 async function transcribeWithLocal(audioBuffer, options = {}) {
@@ -192,9 +238,13 @@ async function transcribe(audioBuffer, options = {}) {
   if (!audioBuffer || audioBuffer.length < 64) {
     return { text: '', engine: 'none', latencyMs: 0 };
   }
+  // Hemat kuota Groq: jangan kirim klip sunyi/klik mic ke API
+  if (!options.skipEnergyCheck && !hasUsableAudioEnergy(audioBuffer)) {
+    return { text: '', engine: 'skip-silent', latencyMs: 0 };
+  }
 
   const isEarly = Boolean(options.early);
-  // Prioritaskan Groq Whisper Large-v3 (~375ms) untuk permintaan utama.
+  // Prioritaskan Groq Whisper (turbo -> large-v3, 200 RPD terpisah) dengan cooldown otomatis 429.
   // Early request tidak boleh memaksa fallback ke ONNX CPU bila Groq tersedia!
   if (config.GROQ_API_KEY) {
     if (isEarly) {
@@ -212,9 +262,12 @@ async function transcribe(audioBuffer, options = {}) {
 
 function getSttStatus() {
   const hasGroqKey = Boolean(config.GROQ_API_KEY);
+  const avail = getAvailableGroqModels();
+  const primary = hasGroqKey ? (avail[0] ? `groq-${avail[0]}` : 'local-onnx-cooldown') : 'local-onnx';
   return {
-    primary: hasGroqKey ? 'groq-whisper-large-v3' : 'local-onnx',
+    primary,
     hasGroqKey,
+    availableGroqModels: avail,
     localModelLoaded: Boolean(transcriber),
     localModelName: activeLocalModel,
     language: config.STT_LANGUAGE,
@@ -227,5 +280,7 @@ module.exports = {
   transcribe,
   cleanTranscript,
   getSttStatus,
-  getLocalTranscriber
+  getLocalTranscriber,
+  parseRetryAfterMs,
+  hasUsableAudioEnergy
 };

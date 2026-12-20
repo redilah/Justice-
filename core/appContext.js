@@ -51,7 +51,15 @@ const PROFILES = [
       list: { rx: 0.20, ry: 0.52, label: 'Daftar WA' },
       comments: { rx: 0.66, ry: 0.52, label: 'Chat WA' }
     },
-    clickPoint: { rx: 0.66, ry: 0.90, label: 'Pesan WA' },
+    clickPoint: { rx: 0.66, ry: 0.91, label: 'Pesan WA' },
+    navRail: {
+      chats: { rx: 0.025, ry: 0.11, label: 'Chat', alts: ['Chats', 'Chat', 'Obrolan'] },
+      status: { rx: 0.025, ry: 0.17, label: 'Status', alts: ['Status', 'Updates', 'Pembaruan'] },
+      channels: { rx: 0.025, ry: 0.23, label: 'Saluran', alts: ['Channels', 'Saluran'] },
+      communities: { rx: 0.025, ry: 0.29, label: 'Komunitas', alts: ['Communities', 'Komunitas'] },
+      calls: { rx: 0.025, ry: 0.35, label: 'Panggilan', alts: ['Calls', 'Panggilan'] },
+      settings: { rx: 0.025, ry: 0.92, label: 'Pengaturan', alts: ['Settings', 'Pengaturan', 'Setelan'] }
+    },
     preferOcr: true
   },
   {

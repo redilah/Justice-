@@ -55,7 +55,7 @@ const config = {
   // Hanya dipanggil bila perintah cepat lokal 0ms tidak langsung cocok.
   GROQ_ROUTER_ENABLED: parseBool(process.env.JUSTICE_GROQ_ROUTER, true),
   GROQ_ROUTER_MODEL: process.env.GROQ_ROUTER_MODEL || 'openai/gpt-oss-20b',
-  SPEAKER_PEAK_THRESHOLD: Number(process.env.SPEAKER_PEAK_THRESHOLD) || 0.015,
+  SPEAKER_PEAK_THRESHOLD: Number(process.env.SPEAKER_PEAK_THRESHOLD) || 0.04,
 
   // Edge Neural TTS ($0)
   EDGE_VOICE: process.env.EDGE_VOICE || 'id-ID-ArdiNeural',
