@@ -102,4 +102,18 @@ Dokumen ini menyimpan seluruh detail arsitektur, preferensi UI, pemetaan per-apl
   - **Verifikasi Fokus Windows (`core/nativeHost.js`)**: `window_control('focus')` wajib memakai `AttachThreadInput` dan memverifikasi nyata `GetForegroundWindow() == h` (dilarang hardcode `verified: true`).
   - **Router Filter Ketat Hanya Saat Speaker Aktif**: `core/groqRouter.js` dilarang agresif mengembalikan `ignore` ketika `speakerActive=false`.
   - **Anti-Self-Click Vision (`core/session.js`)**: `_isInsideBuddyOverlay()` wajib menolak koordinat klik Vision Grounder yang jatuh di zona Living Buddy/pill kaca tengah atas saat aplikasi lain sedang aktif (mencegah klik balik ke overlay hingga membuka Pusat Kendali).
+- **Performa & Modularisasi (N100-Ready)**:
+  - `core/native/JusticeNativeEngine.cs`: sumber C# terpisah dengan cache DLL berbasis SHA-256, runspace STA persisten + fast-lane + OCR MTA background, `CaptureRegionBgraInMemory`, dan `capture_thumb`.
+  - `core/sttWorker.js`: inferensi ONNX offline berjalan di `worker_threads` agar event loop utama tidak macet.
+  - `core/utils.js`, `core/grammarData.js`, `core/waActions.js`, `core/youtubeScanner.js`: modul terpisah agar `grammar.js`, `session.js`, dan `scripts/` tetap ramping.
+- **Memori Lintas Aplikasi (Anti-Reset Konteks)**:
+  - `ElementStore.getLatestForWindow(fg, maxAgeMs = 15000)` di `core/elements.js`: mengingat snapshot UI per `hwnd` / proses saat berpindah aplikasi.
+  - `JusticeSession.appContextMemory` (maks. 30 entri, Zero-Leak: `getStatus().rememberedApps` mengecualikan `lastChatContact`).
+  - `core/uiCache.js` menyimpan koordinat `wa_nav:<section>` dan `wa:composer` secara async debounced dengan *self-healing* bila posisi berubah/mendarat di kotak Search.
+- **Perintah Multi-Tahap (`core/planRunner.js`) & Konfirmasi `"Ya atau batal?"`**:
+  - `grammar.parsePlan()` wajib berjalan **sebelum** regex tunggal serakah (`waAppAndContact`, `ytSearch`) dan mendukung 2–6 langkah berurutan via `splitMultiStepCommand()` (menjaga isi tanda kutip & teks setelah `tulis`/`ketik`).
+  - `groqRouter.js` mendukung `{"action":"sequence","steps":[...]}` (validasi lokal ulang tiap langkah, maks. 6 langkah).
+  - `core/safety.js` menyimpan `remainingSteps` pada konfirmasi tertunda sehingga jawaban `"ya"` otomatis melanjutkan sisa langkah.
+  - Anti-*double-pause* YouTube: `executeOpenYoutubeVideo` mengembalikan `openedVideo: true`, sehingga `media_toggle { intentHint: 'play' }` sesudahnya tidak salah menekan `k`.
+  - Semua kalimat konfirmasi memakai **`"Ya atau batal?"`** (tanpa `/` + `normalizeSpokenText()` di `public/buddy.js` + `shouldSpeakReply()` aktif untuk `needsConfirmation`), dan `parseConfirmationReply()` memproses typo Whisper ID+EN secara *fail-closed*.
 - **Zero-Leak Policy**: Dilarang hardcode API key/token di kode. Seluruh rahasia wajib hanya di `.env` dan tercantum di `.gitignore`. Periksa `git diff --cached` sebelum setiap commit/push.
