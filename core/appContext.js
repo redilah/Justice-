@@ -46,19 +46,23 @@ const PROFILES = [
     useArrowForScroll: false,
     defaultDeltaPx: 520,
     zones: {
-      default: { rx: 0.66, ry: 0.52, label: 'Chat WA' },
+      default: { rx: 0.20, ry: 0.52, label: 'Daftar WA' },
       main: { rx: 0.66, ry: 0.52, label: 'Chat WA' },
       list: { rx: 0.20, ry: 0.52, label: 'Daftar WA' },
-      comments: { rx: 0.66, ry: 0.52, label: 'Chat WA' }
+      comments: { rx: 0.66, ry: 0.52, label: 'Chat WA' },
+      search: { rx: 0.20, ry: 0.13, label: 'Search WA' },
+      composer: { rx: 0.66, ry: 0.91, label: 'Pesan WA' }
     },
     clickPoint: { rx: 0.66, ry: 0.91, label: 'Pesan WA' },
     navRail: {
-      chats: { rx: 0.025, ry: 0.11, label: 'Chat', alts: ['Chats', 'Chat', 'Obrolan'] },
-      status: { rx: 0.025, ry: 0.17, label: 'Status', alts: ['Status', 'Updates', 'Pembaruan'] },
-      channels: { rx: 0.025, ry: 0.23, label: 'Saluran', alts: ['Channels', 'Saluran'] },
-      communities: { rx: 0.025, ry: 0.29, label: 'Komunitas', alts: ['Communities', 'Komunitas'] },
-      calls: { rx: 0.025, ry: 0.35, label: 'Panggilan', alts: ['Calls', 'Panggilan'] },
-      settings: { rx: 0.025, ry: 0.92, label: 'Pengaturan', alts: ['Settings', 'Pengaturan', 'Setelan'] }
+      // Urutan resmi WhatsApp Desktop terbaru (atas -> bawah): Chats, Calls, Status, Channels, Communities, Archived, Settings
+      chats: { rx: 0.022, ry: 0.105, label: 'Chat', alts: ['Chats', 'Chat', 'Obrolan'] },
+      calls: { rx: 0.022, ry: 0.165, label: 'Panggilan', alts: ['Calls', 'Call', 'Panggilan', 'Telepon'] },
+      status: { rx: 0.022, ry: 0.225, label: 'Status', alts: ['Status', 'Updates', 'Pembaruan'] },
+      channels: { rx: 0.022, ry: 0.285, label: 'Saluran', alts: ['Channels', 'Channel', 'Saluran'] },
+      communities: { rx: 0.022, ry: 0.345, label: 'Komunitas', alts: ['Communities', 'Community', 'Komunitas'] },
+      archived: { rx: 0.022, ry: 0.435, label: 'Arsip', alts: ['Archived', 'Arsip', 'Diarsipkan'] },
+      settings: { rx: 0.022, ry: 0.92, label: 'Pengaturan', alts: ['Settings', 'Pengaturan', 'Setelan'] }
     },
     preferOcr: true
   },
@@ -108,6 +112,23 @@ const PROFILES = [
     preferOcr: true
   },
   {
+    id: 'desktop',
+    label: 'Desktop',
+    match: (p, t) => (/^explorer$/i.test(p) && (!t || /^(?:program manager|desktop|workerw)$/i.test(t))) || /^(?:progman|workerw)$/i.test(t),
+    useArrowForScroll: false,
+    isDesktop: true,
+    defaultClickCount: 2,
+    defaultDeltaPx: 420,
+    zones: {
+      default: { rx: 0.50, ry: 0.50, label: 'Desktop' },
+      main: { rx: 0.50, ry: 0.50, label: 'Desktop' },
+      list: { rx: 0.16, ry: 0.50, label: 'Ikon Desktop' },
+      comments: { rx: 0.78, ry: 0.50, label: 'Desktop' }
+    },
+    clickPoint: { rx: 0.50, ry: 0.50, label: 'Buka Ikon' },
+    preferOcr: true
+  },
+  {
     id: 'explorer',
     label: 'File Explorer',
     match: (p) => /^explorer$/i.test(p),
@@ -123,9 +144,41 @@ const PROFILES = [
     preferOcr: false
   },
   {
+    id: 'canva',
+    label: 'Canva',
+    match: (p, t) => /^canva$/i.test(p) || /\bcanva\b/i.test(t),
+    useArrowForScroll: false,
+    defaultDeltaPx: 480,
+    zones: {
+      default: { rx: 0.19, ry: 0.52, label: 'Panel Canva' },
+      main: { rx: 0.60, ry: 0.50, label: 'Kanvas Canva' },
+      list: { rx: 0.19, ry: 0.52, label: 'Panel Kiri Canva' },
+      comments: { rx: 0.85, ry: 0.50, label: 'Panel Kanan Canva' },
+      canvas: { rx: 0.60, ry: 0.50, label: 'Kanvas Canva' }
+    },
+    clickPoint: { rx: 0.60, ry: 0.50, label: 'Kanvas Canva' },
+    preferOcr: false
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    match: (p, t) => /antigravity/i.test(p) || /\bantigravity\b/i.test(t),
+    useArrowForScroll: false,
+    defaultDeltaPx: 500,
+    zones: {
+      default: { rx: 0.59, ry: 0.50, label: 'Chat Antigravity' },
+      main: { rx: 0.59, ry: 0.50, label: 'Chat Antigravity' },
+      list: { rx: 0.105, ry: 0.50, label: 'Sidebar Antigravity' },
+      comments: { rx: 0.88, ry: 0.50, label: 'Panel Kanan Antigravity' },
+      composer: { rx: 0.59, ry: 0.885, label: 'Input Pesan Antigravity' }
+    },
+    clickPoint: { rx: 0.59, ry: 0.885, label: 'Input Pesan Antigravity' },
+    preferOcr: false
+  },
+  {
     id: 'ide',
     label: 'IDE / Editor',
-    match: (p, t) => /antigravity|^code$/i.test(p) || /antigravity|visual studio code/i.test(t),
+    match: (p, t) => /^code$/i.test(p) || /visual studio code/i.test(t),
     useArrowForScroll: false,
     defaultDeltaPx: 480,
     zones: {

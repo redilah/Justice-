@@ -7,6 +7,50 @@ const $ = (id) => document.getElementById(id);
 
 let latestState = null;
 let allActivities = [];
+let dirtyState = false;
+let dirtyActivities = false;
+let pendingVisionFrame = null;
+
+function buildActivityNode(a) {
+  const li = document.createElement('li');
+  const spText = document.createElement('span');
+  spText.textContent = String(a?.text || '');
+  const spTime = document.createElement('span');
+  spTime.className = 'act-time';
+  spTime.textContent = String(a?.timeStr || '');
+  li.appendChild(spText);
+  li.appendChild(spTime);
+  return li;
+}
+
+function appendActivityDom(entry) {
+  const recent = $('recentActivities');
+  const all = $('allActivities');
+  if (!recent || !all) return;
+  if (recent.firstElementChild?.classList.contains('empty-state')) recent.textContent = '';
+  if (all.firstElementChild?.classList.contains('empty-state')) all.textContent = '';
+  recent.prepend(buildActivityNode(entry));
+  while (recent.children.length > 6) recent.lastElementChild.remove();
+  all.prepend(buildActivityNode(entry));
+  while (all.children.length > 150) all.lastElementChild.remove();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (dirtyState && latestState) {
+    dirtyState = false;
+    renderState(latestState);
+  }
+  if (dirtyActivities) {
+    dirtyActivities = false;
+    renderActivities();
+  }
+  if (pendingVisionFrame) {
+    const f = pendingVisionFrame;
+    pendingVisionFrame = null;
+    renderVisionFrame(f);
+  }
+});
 
 function escapeHtml(s) {
   return String(s || '')
@@ -251,15 +295,37 @@ async function bootstrap() {
   allActivities = acts.items || [];
   renderActivities();
 
-  const es = new EventSource('/api/events');
-  es.addEventListener('state', (e) => renderState(JSON.parse(e.data)));
-  es.addEventListener('activity', (e) => {
-    allActivities.unshift(JSON.parse(e.data));
-    if (allActivities.length > 150) allActivities.pop();
-    renderActivities();
+  const es = new EventSource('/api/events?channel=dashboard');
+  es.addEventListener('state', (e) => {
+    const s = JSON.parse(e.data);
+    latestState = s;
+    if (document.hidden) {
+      dirtyState = true;
+      return;
+    }
+    renderState(s);
   });
-  es.addEventListener('vision-frame', (e) => renderVisionFrame(JSON.parse(e.data)));
-  es.addEventListener('memory-updated', () => loadMemory());
+  es.addEventListener('activity', (e) => {
+    const entry = JSON.parse(e.data);
+    allActivities.unshift(entry);
+    if (allActivities.length > 150) allActivities.pop();
+    if (document.hidden) {
+      dirtyActivities = true;
+      return;
+    }
+    appendActivityDom(entry);
+  });
+  es.addEventListener('vision-frame', (e) => {
+    const frame = JSON.parse(e.data);
+    if (document.hidden) {
+      pendingVisionFrame = frame;
+      return;
+    }
+    renderVisionFrame(frame);
+  });
+  es.addEventListener('memory-updated', () => {
+    if (!document.hidden) loadMemory();
+  });
 }
 
 bootstrap().catch(() => {});

@@ -11,6 +11,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { phoneticKey, tokenSimilarity } = require('./ocrMatcher');
 
 const MAX_TEXT = 200;
 const MAX_ELEMENTS = 200;
@@ -89,6 +90,8 @@ class ElementStore {
     this.maxSnapshots = maxSnapshots;
     this.snapshots = new Map();
     this.latestSnapshotId = null;
+    this.latestByHwnd = new Map();
+    this.latestByProcess = new Map();
   }
 
   /**
@@ -117,7 +120,10 @@ class ElementStore {
           offscreen: Boolean(item.offscreen),
           patterns: Array.isArray(item.patterns) ? item.patterns.map((p) => cleanText(String(p), 32)).filter(Boolean) : [],
           rect: normalizeRect(item.rect),
-          runtimeId: cleanText(item.runtimeId || '', 100)
+          runtimeId: cleanText(item.runtimeId || '', 100),
+          rangeMin: item.rangeMin !== undefined ? Number(item.rangeMin) : undefined,
+          rangeMax: item.rangeMax !== undefined ? Number(item.rangeMax) : undefined,
+          rangeVal: item.rangeVal !== undefined ? Number(item.rangeVal) : undefined
         };
       })
       .sort((a, b) => {
@@ -147,10 +153,23 @@ class ElementStore {
 
     this.snapshots.set(snapshotId, record);
     this.latestSnapshotId = snapshotId;
+    if (record.hwnd > 0) {
+      this.latestByHwnd.set(record.hwnd, snapshotId);
+    }
+    const procKey = String(record.processName || '').toLowerCase();
+    if (procKey) {
+      this.latestByProcess.set(procKey, snapshotId);
+    }
 
     while (this.snapshots.size > this.maxSnapshots) {
       const oldestKey = this.snapshots.keys().next().value;
       this.snapshots.delete(oldestKey);
+      for (const [h, sid] of this.latestByHwnd) {
+        if (sid === oldestKey) this.latestByHwnd.delete(h);
+      }
+      for (const [p, sid] of this.latestByProcess) {
+        if (sid === oldestKey) this.latestByProcess.delete(p);
+      }
     }
 
     return record;
@@ -159,6 +178,39 @@ class ElementStore {
   getLatest() {
     if (!this.latestSnapshotId) return null;
     return this.snapshots.get(this.latestSnapshotId) || null;
+  }
+
+  /**
+   * Ambil snapshot UIA terakhir milik jendela tertentu (tahan berpindah antar aplikasi!).
+   * Fail-closed: kembalikan null bila kedaluwarsa, judul berbeda, atau ukuran/posisi jendela berubah >16px.
+   */
+  getLatestForWindow(fg, maxAgeMs = 15000) {
+    if (!fg || typeof fg !== 'object') return null;
+    const hwnd = Number(fg.hwnd) || 0;
+    let snap = null;
+    if (hwnd > 0 && this.latestByHwnd.has(hwnd)) {
+      snap = this.snapshots.get(this.latestByHwnd.get(hwnd)) || null;
+    }
+    if (!snap && fg.processName) {
+      const procKey = cleanText(String(fg.processName), 80).toLowerCase();
+      const sid = this.latestByProcess.get(procKey);
+      const cand = sid ? this.snapshots.get(sid) : null;
+      if (cand) {
+        const fgTitle = cleanText(String(fg.windowTitle || ''), 180).toLowerCase();
+        const snapTitle = String(cand.windowTitle || '').toLowerCase();
+        if (!fgTitle || !snapTitle || fgTitle === snapTitle) {
+          snap = cand;
+        }
+      }
+    }
+    if (!snap) return null;
+    if (maxAgeMs > 0 && (Date.now() - snap.createdAt) > maxAgeMs) return null;
+    if (fg.rect && fg.rect.w > 120 && fg.rect.h > 80 && snap.windowRect && snap.windowRect.w > 120 && snap.windowRect.h > 80) {
+      if (!rectEqualWithTolerance(normalizeRect(fg.rect), snap.windowRect, 16)) {
+        return null;
+      }
+    }
+    return snap;
   }
 
   resolveRef(ref) {
@@ -198,6 +250,7 @@ class ElementStore {
 
     const q = cleanText(String(targetQuery || '')).toLowerCase();
     if (!q) return null;
+    const qPhon = phoneticKey(q);
     const tokens = q.split(/\s+/).filter(Boolean);
     const preferredRoles = Array.isArray(options.roles) ? options.roles.map((r) => r.toLowerCase()) : null;
 
@@ -215,17 +268,42 @@ class ElementStore {
       const combined = `${name} ${autoId} ${help}`.trim();
       if (!combined) continue;
 
+      const namePhon = phoneticKey(name);
+      const combPhon = phoneticKey(combined);
+      const combTokens = combined.split(/\s+/).filter(Boolean);
+
       let score = 0;
       if (name === q) score = 100;
       else if (autoId === q) score = 96;
+      else if (qPhon && namePhon === qPhon) score = 94;
       else if (name.startsWith(q)) score = 82;
       else if (name.includes(q)) score = 70;
+      else if (qPhon.length >= 3 && namePhon.includes(qPhon)) score = 68;
       else if (autoId.includes(q)) score = 62;
+      else if (qPhon.length >= 3 && combPhon.includes(qPhon)) score = 58;
       else if (help.includes(q)) score = 50;
       else {
-        const hitCount = tokens.filter((t) => t.length >= 2 && combined.includes(t)).length;
+        let hitCount = 0;
+        let sumSim = 0;
+        for (const t of tokens) {
+          if (t.length < 2) continue;
+          if (combined.includes(t)) {
+            hitCount++;
+            sumSim += 1.0;
+          } else {
+            let bestTok = 0;
+            for (const ct of combTokens) {
+              const s = tokenSimilarity(t, ct);
+              if (s > bestTok) bestTok = s;
+            }
+            if (bestTok >= (t.length >= 4 ? 0.68 : 0.78)) {
+              hitCount++;
+              sumSim += bestTok;
+            }
+          }
+        }
         if (hitCount === tokens.length && tokens.length > 0) {
-          score = 55;
+          score = Math.round(46 + (sumSim / tokens.length) * 14);
         } else if (hitCount > 0 && hitCount >= Math.ceil(tokens.length * 0.6)) {
           score = 35 + hitCount * 5;
         }

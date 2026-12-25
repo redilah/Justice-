@@ -136,7 +136,7 @@ async function think(question, context = {}) {
     } catch (_) {}
   }
 
-  // 4. Cari di memori gemini.md
+  // 4. Cari di memori lokal (data/memory.md)
   if (/(?:apa\s+yang\s+aku\s+suka|ingatanku|catatan\s+ku|memori)/i.test(q) && context.memory) {
     const entries = context.memory.listEntries();
     if (entries.length > 0) {

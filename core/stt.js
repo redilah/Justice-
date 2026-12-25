@@ -11,13 +11,54 @@
  */
 'use strict';
 
+const path = require('path');
 const wavefile = require('wavefile');
 const config = require('../config');
+
+let WorkerCtor = null;
+try { ({ Worker: WorkerCtor } = require('worker_threads')); } catch (_) { WorkerCtor = null; }
 
 let transformersModule = null;
 let transcriber = null;
 let initPromise = null;
 let activeLocalModel = null;
+let localWorker = null;
+let localWorkerSeq = 0;
+const localWorkerPending = new Map();
+
+function ensureLocalWorker() {
+  if (!WorkerCtor) return null;
+  if (localWorker) return localWorker;
+  try {
+    const w = new WorkerCtor(path.join(__dirname, 'sttWorker.js'));
+    w.unref();
+    w.on('message', (msg) => {
+      const entry = localWorkerPending.get(msg && msg.id);
+      if (!entry) return;
+      localWorkerPending.delete(msg.id);
+      if (msg.ok) {
+        activeLocalModel = msg.modelName || activeLocalModel || 'onnx';
+        entry.resolve(msg);
+      } else {
+        entry.reject(new Error(msg.error || 'Worker STT error'));
+      }
+    });
+    w.on('error', (err) => {
+      for (const [, entry] of localWorkerPending) entry.reject(err);
+      localWorkerPending.clear();
+      localWorker = null;
+    });
+    w.on('exit', () => {
+      for (const [, entry] of localWorkerPending) entry.reject(new Error('STT worker exited'));
+      localWorkerPending.clear();
+      localWorker = null;
+    });
+    localWorker = w;
+    return w;
+  } catch (_) {
+    return null;
+  }
+}
 
 function loadTransformers() {
   if (!transformersModule) {
@@ -59,29 +100,43 @@ const HALLUCINATION_PATTERNS = [
 ];
 
 const KEEP_SHORT_COMMANDS = new Set([
-  'ya', 'yes', 'iya', 'ok', 'oke', 'no', 'tidak', 'stop', 'batal', 'lagi',
+  'ya', 'yes', 'iya', 'ok', 'oke', 'no', 'tidak', 'stop', 'stob', 'setop',
+  'pause', 'paus', 'pos', 'jeda', 'play', 'mute', 'batal', 'lagi',
   'enter', 'allow', 'deny', 'tutup', 'buka', 'maju', 'undo', 'find'
 ]);
 
-function cleanTranscript(rawText) {
+const DICTATION_KEEP_SHORT = new Set([
+  ...KEEP_SHORT_COMMANDS,
+  'ga', 'gk', 'oh', 'eh', 'di', 'ke', 'si', 'ku', 'mu', 'yg', 'dg', 'dr', 'ni', 'tu'
+]);
+
+function cleanTranscript(rawText, opts = {}) {
   if (!rawText) return '';
   let text = String(rawText).trim();
   if (!text) return '';
 
+  const isDictation = opts && opts.mode === 'dictation';
+
   // Hapus artefak pengulangan
   text = text.replace(/(\b[\w'-]+\b)(?:\s+\1\b){2,}/gi, '$1');
   text = text.replace(/(\b\w+\s+\w+\b)(?:\s+\1\b){2,}/gi, '$1');
-  text = text.replace(/^[^\w#]+|[^\w.?!]+$/g, '').trim();
+  if (isDictation) {
+    // Mode dikte: pertahankan tanda baca alami di awal/akhir (",", ")", ":", ";", "-", quotes, "…")
+    text = text.replace(/^[^\w#"'“‘(]+|[^\w.?!,;:)"'”’…-]+$/g, '').trim();
+  } else {
+    text = text.replace(/^[^\w#]+|[^\w.?!]+$/g, '').trim();
+  }
 
   const low = text.toLowerCase().replace(/[.!?]+$/g, '').trim();
-  if (KEEP_SHORT_COMMANDS.has(low)) return low;
+  const shortSet = isDictation ? DICTATION_KEEP_SHORT : KEEP_SHORT_COMMANDS;
+  if (shortSet.has(low)) return isDictation ? text : low;
 
   for (const re of HALLUCINATION_PATTERNS) {
     if (re.test(text)) return '';
   }
 
   // Buang gumaman sangat pendek non-perintah
-  if (low.length <= 2 && !KEEP_SHORT_COMMANDS.has(low)) return '';
+  if (low.length <= (isDictation ? 1 : 2) && !shortSet.has(low)) return '';
   return text;
 }
 
@@ -156,9 +211,12 @@ async function transcribeWithGroq(audioBuffer, options = {}) {
     if (lang === 'id' || lang === 'en') {
       formData.append('language', lang);
     }
+    const isDictation = options.mode === 'dictation';
     formData.append(
       'prompt',
-      'Justice King voice commands (ID & EN): buka YouTube, buka WhatsApp, buka kalkulator, buka Spotify, buka Instagram, open YouTube, open WhatsApp, buka dashboard, tutup dashboard, kecilkan, perbesar, tutup, scroll bawah, scroll atas, geser lagi, jeda, pause, play, keluar dari videonya, pencet status, geser status, tulis dan kirim, stop, berhenti, ya, batal.'
+      isDictation
+        ? 'Dikte pesan Bahasa Indonesia & Inggris yang rapi dan natural. Pertahankan tanda baca alami serta perintah suara: stop, berhenti, selesai, kirim, hapus, hapus kata, hapus huruf, hapus kalimat, hapus yang tadi, hapus semua, hapus simbol, hapus titik, hapus koma, hapus tanda seru, hapus garis dua, hapus emoji, baris baru, paragraf baru, tambahkan titik, tambahkan koma, tambahkan tanda seru, tambahkan tanda tanya, tambahkan garis dua, tambahkan emoji senyum, tambahkan emoji menangis, tambahkan emoji ketawa, tambahkan emoji love, tambahkan emoji jempol.'
+        : 'Justice King voice commands (ID & EN): buka YouTube, buka channel, buka WhatsApp, buka WA, klik WA, buka dashboard, tutup pusat kendali, kecilkan, perbesar, tutup, scroll bawah, scroll atas, jeda, pause, play, tulis, tulis dan kirim, tambahkan emoji senyum, hapus kata, baris baru, stop, berhenti, ya, batal. YouTube channels: Kok Bisa, GadgetIn, OpenAI, MrBeast, Raymond Chin, Timothy Ronald, Deddy Corbuzier, Ferry Irwandi, Muse Indonesia, Indodax, DeepLearningAI, Anthropic, Crayon Capital, Seefluencer, Nate Herk, kasisolusi, Monsta, NASA, CNBC, Bloomberg, Two Minute Papers, Google Antigravity, Google DeepMind, Success Before 30, SB30Health.'
     );
 
     const controller = new AbortController();
@@ -181,7 +239,7 @@ async function transcribeWithGroq(audioBuffer, options = {}) {
       }
       const data = await res.json();
       return {
-        text: cleanTranscript(data?.text || ''),
+        text: cleanTranscript(data?.text || '', { mode: options.mode }),
         engine: `groq-${model}`,
         latencyMs: Date.now() - startedAt
       };
@@ -194,7 +252,7 @@ async function transcribeWithGroq(audioBuffer, options = {}) {
   throw lastErr || new Error('Semua model Groq STT gagal');
 }
 
-async function transcribeWithLocal(audioBuffer, options = {}) {
+async function transcribeWithLocalInProcess(audioBuffer, options = {}) {
   const startedAt = Date.now();
   const asr = await getLocalTranscriber();
 
@@ -221,10 +279,33 @@ async function transcribeWithLocal(audioBuffer, options = {}) {
 
   const result = await asr(samples, asrOpts);
   return {
-    text: cleanTranscript(result?.text || ''),
+    text: cleanTranscript(result?.text || '', { mode: options.mode }),
     engine: `local-${activeLocalModel || 'onnx'}`,
     latencyMs: Date.now() - startedAt
   };
+}
+
+async function transcribeWithLocal(audioBuffer, options = {}) {
+  const worker = ensureLocalWorker();
+  if (!worker) {
+    return transcribeWithLocalInProcess(audioBuffer, options);
+  }
+  const id = ++localWorkerSeq;
+  const lang = options.language || config.STT_LANGUAGE || 'auto';
+  const bytes = Uint8Array.from(audioBuffer);
+  try {
+    const msg = await new Promise((resolve, reject) => {
+      localWorkerPending.set(id, { resolve, reject });
+      worker.postMessage({ id, audioBytes: bytes, lang }, [bytes.buffer]);
+    });
+    return {
+      text: cleanTranscript(msg.rawText || '', { mode: options.mode }),
+      engine: `local-${msg.modelName || activeLocalModel || 'onnx'}`,
+      latencyMs: msg.latencyMs || 0
+    };
+  } catch (_) {
+    return transcribeWithLocalInProcess(audioBuffer, options);
+  }
 }
 
 function shouldUseEarly(isLocalOnly) {
@@ -268,7 +349,7 @@ function getSttStatus() {
     primary,
     hasGroqKey,
     availableGroqModels: avail,
-    localModelLoaded: Boolean(transcriber),
+    localModelLoaded: Boolean(transcriber || localWorker),
     localModelName: activeLocalModel,
     language: config.STT_LANGUAGE,
     earlyMode: config.STT_EARLY,

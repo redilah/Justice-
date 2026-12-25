@@ -10,28 +10,82 @@
   <!-- Jejak titik cahaya saat Buddy terbang (adaptasi Flight.swift) -->
   <div id="trailLayer" class="trail-layer" aria-hidden="true"></div>
 
-  <!-- Kotak sorot target UIA / Dry-Run / Konfirmasi -->
+  <!-- Kotak sorot target UIA / OCR / Dry-Run / Konfirmasi -->
   <div id="targetBox" class="target-box" aria-hidden="true">
     <span id="targetLabel" class="target-label"></span>
   </div>
 
-  <!-- Companion Buddy yang bergerak bebas 60fps dengan translate3d -->
+  <!-- Companion Buddy: Cloud Badge Kaca (7-lobe) + Kursor Hitam Solid + Liquid Glass Pill di dekat kamera -->
   <div id="buddyRoot" class="buddy-root state-idle" aria-label="Justice King Buddy">
     <div id="buddyVisual" class="buddy-visual">
-      <!-- Aura suara saat mendengar -->
-      <div id="voiceAura" class="voice-aura"></div>
+      <!-- Aura suara halus saat mendengar -->
+      <div id="voiceAura" class="voice-aura" aria-hidden="true"></div>
       <!-- Ring spinner berputar saat berpikir / memproses -->
-      <div id="spinRing" class="spin-ring"></div>
+      <div id="spinRing" class="spin-ring" aria-hidden="true"></div>
       <!-- Gelombang klik -->
-      <div id="clickRipple" class="click-ripple"></div>
-      <!-- Panah oranye Justice King -->
+      <div id="clickRipple" class="click-ripple" aria-hidden="true"></div>
+
+      <!-- Cloud Scalloped Glass Badge (7-lobe puffy blown-glass, warna Warm Sunset Amber-Peach khas Justice King) -->
+      <svg class="cloud-badge" viewBox="0 0 120 120" width="50" height="50" aria-hidden="true">
+        <defs>
+          <radialGradient id="cloudGradBase" cx="50%" cy="46%" r="54%">
+            <stop offset="0%" style="stop-color: var(--cloud-core);" />
+            <stop offset="32%" style="stop-color: var(--cloud-mid);" />
+            <stop offset="72%" style="stop-color: var(--cloud-ring);" />
+            <stop offset="92%" style="stop-color: var(--cloud-soft);" />
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.96" />
+          </radialGradient>
+          <radialGradient id="cloudGradTopGlow" cx="42%" cy="22%" r="46%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.82" />
+            <stop offset="52%" stop-color="#FFFFFF" stop-opacity="0.16" />
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+          </radialGradient>
+          <linearGradient id="cloudRimGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.94" />
+            <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.58" />
+            <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.86" />
+          </linearGradient>
+          <clipPath id="cloudClip">
+            <path d="M 41.13 20.81 A 20.6 20.6 0 0 1 78.87 20.81 A 20.6 20.6 0 0 1 102.41 50.32 A 20.6 20.6 0 0 1 94.01 87.12 A 20.6 20.6 0 0 1 60 103.5 A 20.6 20.6 0 0 1 25.99 87.12 A 20.6 20.6 0 0 1 17.59 50.32 A 20.6 20.6 0 0 1 41.13 20.81 Z"/>
+          </clipPath>
+          <filter id="cloudInnerFrost" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="3.4"/>
+          </filter>
+          <filter id="cloudCoreGlow" x="-25%" y="-25%" width="150%" height="150%">
+            <feGaussianBlur stdDeviation="5.5"/>
+          </filter>
+          <filter id="cloudEdgeGleam" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="1.4"/>
+          </filter>
+        </defs>
+
+        <!-- Badan awan kaca dengan clipPath bersih -->
+        <g clip-path="url(#cloudClip)">
+          <path d="M 41.13 20.81 A 20.6 20.6 0 0 1 78.87 20.81 A 20.6 20.6 0 0 1 102.41 50.32 A 20.6 20.6 0 0 1 94.01 87.12 A 20.6 20.6 0 0 1 60 103.5 A 20.6 20.6 0 0 1 25.99 87.12 A 20.6 20.6 0 0 1 17.59 50.32 A 20.6 20.6 0 0 1 41.13 20.81 Z" fill="url(#cloudGradBase)" fill-opacity="0.96"/>
+          <!-- Lapisan frosted glass dalam tipis (efek kaca tiup tembus cahaya, bukan border kertas tebal!) -->
+          <path d="M 41.13 20.81 A 20.6 20.6 0 0 1 78.87 20.81 A 20.6 20.6 0 0 1 102.41 50.32 A 20.6 20.6 0 0 1 94.01 87.12 A 20.6 20.6 0 0 1 60 103.5 A 20.6 20.6 0 0 1 25.99 87.12 A 20.6 20.6 0 0 1 17.59 50.32 A 20.6 20.6 0 0 1 41.13 20.81 Z" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linejoin="round" stroke-opacity="0.74" filter="url(#cloudInnerFrost)"/>
+          <!-- Inner crisp meniscus gleam -->
+          <path d="M 41.13 20.81 A 20.6 20.6 0 0 1 78.87 20.81 A 20.6 20.6 0 0 1 102.41 50.32 A 20.6 20.6 0 0 1 94.01 87.12 A 20.6 20.6 0 0 1 60 103.5 A 20.6 20.6 0 0 1 25.99 87.12 A 20.6 20.6 0 0 1 17.59 50.32 A 20.6 20.6 0 0 1 41.13 20.81 Z" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round" stroke-opacity="0.88" filter="url(#cloudEdgeGleam)"/>
+          <!-- Specular highlight kaca atas -->
+          <ellipse cx="48" cy="28" rx="34" ry="20" fill="url(#cloudGradTopGlow)"/>
+          <!-- Soft luminous center halo di belakang panah hitam agar selalu kontras tajam -->
+          <circle cx="59" cy="59" r="22" fill="var(--cloud-core)" opacity="0.72" filter="url(#cloudCoreGlow)"/>
+        </g>
+
+        <!-- Outline kaca tipis luar -->
+        <path d="M 41.13 20.81 A 20.6 20.6 0 0 1 78.87 20.81 A 20.6 20.6 0 0 1 102.41 50.32 A 20.6 20.6 0 0 1 94.01 87.12 A 20.6 20.6 0 0 1 60 103.5 A 20.6 20.6 0 0 1 25.99 87.12 A 20.6 20.6 0 0 1 17.59 50.32 A 20.6 20.6 0 0 1 41.13 20.81 Z" fill="none" stroke="url(#cloudRimGrad)" stroke-width="1.8" stroke-linejoin="round"/>
+      </svg>
+
+      <!-- Kursor Panah Hitam Solid Penuh Justice King -->
       <img src="/Kursor.svg" alt="Justice King" class="buddy-arrow" id="buddyArrow" draggable="false">
     </div>
 
-    <!-- Pill progres tipis frosted-glass di samping buddy -->
-    <div id="statusPill" class="status-pill hidden">
-      <span id="pillDot" class="pill-dot"></span>
-      <span id="pillText" class="pill-text"></span>
+    <!-- Floating Liquid Glass Pill (WWDC25 Regular, konsentris, tombol Stop bulat hitam solid) -->
+    <div id="statusPill" class="status-pill liquid-glass-regular">
+      <span id="pillText" class="pill-text">Listening</span>
+      <button id="pillStopBtn" class="pill-stop-btn" type="button" title="Hentikan Justice King (Esc 2×)" aria-label="Stop">
+        <span class="pill-stop-square" aria-hidden="true"></span>
+      </button>
     </div>
 
     <!-- Bubble transkrip / jawaban dengan efek type-on -->

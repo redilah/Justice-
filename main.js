@@ -15,13 +15,27 @@ app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 app.commandLine.appendSwitch('allow-file-access-from-files');
 
 const PRELOAD_PATH = path.join(__dirname, 'preload.js');
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+  process.exit(0);
+}
+
 const { server, session } = startServer();
 
 let cursorWindow = null;
 let dashboardWindow = null;
+let cachedPrimaryDisplay = null;
+
+function getPrimaryDisplayCached() {
+  if (!cachedPrimaryDisplay) {
+    cachedPrimaryDisplay = screen.getPrimaryDisplay();
+  }
+  return cachedPrimaryDisplay;
+}
 
 function createCursorWindow() {
-  const primary = screen.getPrimaryDisplay();
+  const primary = getPrimaryDisplayCached();
   const { x, y, width, height } = primary.bounds;
 
   cursorWindow = new BrowserWindow({
@@ -123,9 +137,21 @@ session.on('dashboard', ({ open }) => {
   else hideDashboard();
 });
 
+session.on('quit', async () => {
+  if (app.isQuitting) return;
+  app.isQuitting = true;
+  const killTimer = setTimeout(() => {
+    try { app.exit(0); } catch (_) { process.exit(0); }
+  }, 1500);
+  if (killTimer.unref) killTimer.unref();
+  try { await session.shutdown(); } catch (_) {}
+  try { server.close(); } catch (_) {}
+  app.quit();
+});
+
 session.on('cursor', (payload) => {
   if (cursorWindow && !cursorWindow.isDestroyed()) {
-    const primary = screen.getPrimaryDisplay();
+    const primary = getPrimaryDisplayCached();
     const enriched = payload && typeof payload === 'object'
       ? {
           ...payload,
@@ -145,6 +171,22 @@ session.on('tts-stop', (payload) => {
   }
 });
 
+app.on('second-instance', () => {
+  activateJusticeKing();
+});
+
+function activateJusticeKing() {
+  if (cursorWindow && !cursorWindow.isDestroyed()) {
+    cursorWindow.webContents.send('justice:cursor-event', {
+      type: 'activate',
+      label: 'Listening'
+    });
+  }
+  if (dashboardWindow && !dashboardWindow.isDestroyed() && dashboardWindow.isVisible()) {
+    dashboardWindow.focus();
+  }
+}
+
 app.whenReady().then(() => {
   // Izinkan mikrofon otomatis untuk origin lokal
   electronSession.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
@@ -152,11 +194,12 @@ app.whenReady().then(() => {
   });
 
   createCursorWindow();
-  createDashboardWindow();
+  // Lazy-create dashboardWindow: baru dibuat saat pengguna membuka Pusat Kendali (hemat 1 proses Chromium + RAM!)
 
   screen.on('display-metrics-changed', () => {
+    cachedPrimaryDisplay = screen.getPrimaryDisplay();
     if (cursorWindow && !cursorWindow.isDestroyed()) {
-      cursorWindow.setBounds(screen.getPrimaryDisplay().bounds);
+      cursorWindow.setBounds(cachedPrimaryDisplay.bounds);
     }
   });
 });

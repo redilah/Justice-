@@ -4,21 +4,30 @@
  */
 'use strict';
 
-const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 const config = require('../config');
 
 const VOICE_NAME = config.EDGE_VOICE || 'id-ID-ArdiNeural';
 const MAX_CACHE = 120;
 const audioCache = new Map();
 
+let msedgeModule = null;
 let ttsInstance = null;
 let initPromise = null;
+
+function loadMsEdgeTts() {
+  if (!msedgeModule) {
+    // Lazy-require msedge-tts (hemat ~257ms saat startup ketika TTS belum dipakai!)
+    msedgeModule = require('msedge-tts');
+  }
+  return msedgeModule;
+}
 
 async function getInstance() {
   if (ttsInstance) return ttsInstance;
   if (initPromise) return initPromise;
 
   initPromise = (async () => {
+    const { MsEdgeTTS, OUTPUT_FORMAT } = loadMsEdgeTts();
     const tts = new MsEdgeTTS();
     await tts.setMetadata(VOICE_NAME, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
     ttsInstance = tts;

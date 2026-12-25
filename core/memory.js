@@ -1,26 +1,47 @@
 /**
- * Justice King v2.0 — Memori Persisten Jangka Panjang (gemini.md)
- * Bersih, deterministik, aman, dan tetap kompatibel dengan format file gemini.md sebelumnya.
+ * Justice King v2.0 — Memori Persisten Jangka Panjang (data/memory.md)
+ * Terpisah dari rule file GEMINI.md agar tidak memakan kuota rule Antigravity.
  */
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 const config = require('../config');
 
 const SECTION_HEADER = '## 4. Catatan Memori & Fakta yang Dipelajari (User Memories)';
 
+let _memCache = { filePath: '', mtimeMs: -1, size: -1, raw: '', entries: null };
+
+function invalidateCache() {
+  _memCache = { filePath: '', mtimeMs: -1, size: -1, raw: '', entries: null };
+}
+
 function readRaw() {
   try {
-    if (fs.existsSync(config.MEMORY_FILE)) {
-      return fs.readFileSync(config.MEMORY_FILE, 'utf8');
+    const fp = config.MEMORY_FILE;
+    if (!fp || !fs.existsSync(fp)) {
+      invalidateCache();
+      return '';
     }
-  } catch (_) {}
+    const st = fs.statSync(fp);
+    if (_memCache.filePath === fp && _memCache.mtimeMs === st.mtimeMs && _memCache.size === st.size) {
+      return _memCache.raw;
+    }
+    const raw = fs.readFileSync(fp, 'utf8');
+    _memCache = { filePath: fp, mtimeMs: st.mtimeMs, size: st.size, raw, entries: null };
+    return raw;
+  } catch (err) {
+    if (process.env.DEBUG_JUSTICE) console.warn('[Memory] Gagal baca memori:', err.message);
+  }
   return '';
 }
 
 function listEntries() {
   const raw = readRaw();
   if (!raw) return [];
+  if (Array.isArray(_memCache.entries) && _memCache.filePath === config.MEMORY_FILE) {
+    return _memCache.entries;
+  }
   const entries = [];
   const lines = raw.split(/\r?\n/);
   let inSection = false;
@@ -52,6 +73,7 @@ function listEntries() {
       });
     }
   }
+  _memCache.entries = entries;
   return entries;
 }
 
@@ -71,7 +93,9 @@ function saveEntry(category, text) {
     } else {
       raw = `${raw.trimEnd()}\n\n${SECTION_HEADER}\n${entryLine}\n`;
     }
+    fs.mkdirSync(path.dirname(config.MEMORY_FILE), { recursive: true });
     fs.writeFileSync(config.MEMORY_FILE, raw, 'utf8');
+    invalidateCache();
     return { success: true, entry: { category: cleanCategory, date: dateStr, text: cleanText } };
   } catch (err) {
     return { success: false, error: err.message };
@@ -98,6 +122,7 @@ function deleteEntryByText(target) {
     if (idx === -1) return { success: false, error: 'Entri tidak ditemukan.' };
     lines.splice(idx, 1);
     fs.writeFileSync(config.MEMORY_FILE, lines.join('\n'), 'utf8');
+    invalidateCache();
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };

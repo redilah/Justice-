@@ -125,17 +125,29 @@ class SafetyGate {
     // 1. Selalu izinkan aksi non-mutasi / kendali asisten sendiri
     if (
       [
-        'stop', 'confirm_pending', 'deny_pending',
+        'stop', 'quit_app', 'confirm_pending', 'deny_pending',
         'dashboard_open', 'dashboard_close', 'mode_set',
         'memory_save', 'memory_search', 'chat_reply',
-        'snapshot', 'status', 'scroll', 'wait', 'move_only'
+        'snapshot', 'status', 'scroll', 'wait', 'move_only',
+        'dictation_stop', 'dictation_noop', 'dictation_newline'
       ].includes(type)
     ) {
       return { verdict: 'allow', reason: 'Aksi baca/navigasi aman.', tier: 'SAFE', fastPath: true };
     }
 
+    // 1b. Kontrol penghapusan teks saat dikte / editor teks aktif
+    if (type === 'dictation_delete') {
+      if (context.isExplorer || context.isDesktop) {
+        return { verdict: 'deny', reason: 'Perintah hapus teks diblokir di File Explorer/Desktop.', tier: 'DANGEROUS', fastPath: false };
+      }
+      if (element && element.isPassword && this.confirmationsEnabled) {
+        return { verdict: 'confirm', reason: 'Target adalah kolom kata sandi.', tier: 'CAUTION', fastPath: false };
+      }
+      return { verdict: 'allow', reason: 'Menghapus teks pada kolom penulisan aktif.', tier: 'SAFE', fastPath: true };
+    }
+
     // 2. Proteksi teks ketikan & perintah shell berbahaya
-    if (type === 'type' || type === 'antigravity_dictate') {
+    if (type === 'type' || type === 'antigravity_dictate' || type === 'ag_send_prompt' || type === 'dictation_start' || type === 'dictation_append') {
       const text = normalizeForCheck(action.text || action.prompt || '');
       if (text.length > 1000) {
         return { verdict: 'deny', reason: 'Teks melebihi batas aman 1.000 karakter.', tier: 'DANGEROUS', fastPath: false };
@@ -215,6 +227,48 @@ class SafetyGate {
       return { verdict: 'allow', reason: 'Kontrol aplikasi/jendela lokal.', tier: 'SAFE', fastPath: true };
     }
 
+    if (type === 'youtube_video_action') {
+      const op = String(action.op || '').toLowerCase();
+      if (op === 'comment_submit' && this.confirmationsEnabled) {
+        return {
+          verdict: 'confirm',
+          reason: 'Mengirim/memposting komentar publik di YouTube membutuhkan konfirmasi.',
+          tier: 'CAUTION',
+          fastPath: false
+        };
+      }
+      return { verdict: 'allow', reason: `Aksi YouTube (${op}).`, tier: 'SAFE', fastPath: true };
+    }
+
+    if (type === 'wa_message_action') {
+      const op = String(action.op || '').toLowerCase();
+      if ((op === 'delete' || op === 'report') && this.confirmationsEnabled) {
+        const lbl = action.target ? ` "${action.target}"` : ' terakhir';
+        return {
+          verdict: 'confirm',
+          reason: op === 'delete'
+            ? `Menghapus pesan${lbl} di WhatsApp membutuhkan konfirmasi.`
+            : `Melaporkan pesan${lbl} di WhatsApp membutuhkan konfirmasi.`,
+          tier: 'CAUTION',
+          fastPath: false
+        };
+      }
+      return { verdict: 'allow', reason: `Aksi pesan WA (${op}).`, tier: 'SAFE', fastPath: true };
+    }
+
+    if (type === 'ag_message_action') {
+      const op = String(action.op || '').toLowerCase();
+      if (op === 'undo' && this.confirmationsEnabled) {
+        return {
+          verdict: 'confirm',
+          reason: 'Undo ke titik ini di Antigravity akan membatalkan langkah percakapan setelahnya.',
+          tier: 'CAUTION',
+          fastPath: false
+        };
+      }
+      return { verdict: 'allow', reason: `Aksi pesan Antigravity (${op}).`, tier: 'SAFE', fastPath: true };
+    }
+
     if (type === 'shell_exec') {
       return { verdict: 'deny', reason: 'Eksekusi shell bebas tidak diizinkan oleh kebijakan keamanan.', tier: 'DANGEROUS', fastPath: false };
     }
@@ -222,7 +276,7 @@ class SafetyGate {
     return { verdict: 'allow', reason: 'Aksi standar.', tier: 'SAFE', fastPath: false };
   }
 
-  createConfirmation(action, reason, preview = null) {
+  createConfirmation(action, reason, preview = null, remainingSteps = null) {
     this.pruneExpired();
     const id = 'cnf_' + crypto.randomBytes(4).toString('hex');
     const item = {
@@ -230,11 +284,19 @@ class SafetyGate {
       action,
       reason,
       preview,
+      remainingSteps: Array.isArray(remainingSteps) && remainingSteps.length > 0 ? remainingSteps : null,
       createdAt: new Date().toISOString(),
       expiresAt: Date.now() + this.ttlMs
     };
     this.pending.set(id, item);
     return item;
+  }
+
+  attachRemainingSteps(id, remainingSteps) {
+    const item = this.pending.get(id);
+    if (!item || !Array.isArray(remainingSteps) || remainingSteps.length === 0) return false;
+    item.remainingSteps = remainingSteps;
+    return true;
   }
 
   consumeConfirmation(id = null) {
@@ -262,7 +324,8 @@ class SafetyGate {
       reason: it.reason,
       preview: it.preview,
       createdAt: it.createdAt,
-      expiresAt: it.expiresAt
+      expiresAt: it.expiresAt,
+      remainingStepCount: Array.isArray(it.remainingSteps) ? it.remainingSteps.length : 0
     }));
   }
 

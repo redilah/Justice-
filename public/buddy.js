@@ -22,8 +22,11 @@ const targetBox = document.getElementById('targetBox');
 const targetLabel = document.getElementById('targetLabel');
 const statusPill = document.getElementById('statusPill');
 const pillText = document.getElementById('pillText');
+const pillStopBtn = document.getElementById('pillStopBtn');
 const bubbleEl = document.getElementById('speechBubble');
 const hasElectron = Boolean(window.electronAPI);
+const BUDDY_HALF = 25;
+const STAY_PILL_TEXT = 'Listening';
 
 // ─── Konstanta Ruang & Animasi ──────────────────────────────────────────────
 const TRAIL_COUNT = 8;
@@ -38,20 +41,21 @@ for (let i = 0; i < TRAIL_COUNT; i++) {
   d.style.width = `${size}px`;
   d.style.height = `${size}px`;
   d.style.opacity = '0';
+  d.style.display = 'none';
   trailLayer.appendChild(d);
   trailDots.push(d);
 }
 
 function vw() { return window.innerWidth || 1920; }
 function vh() { return window.innerHeight || 1080; }
-// Posisi diam: tengah horizontal tepat di dekat kamera laptop (agak ke atas, adaptif ke semua ukuran layar)
+// Posisi diam: tengah horizontal tepat di dekat kamera laptop (adaptif ke semua ukuran layar)
 function homePoint() {
   return {
-    x: Math.round(vw() * 0.5) - 14,
-    y: Math.max(8, Math.min(18, Math.round(vh() * 0.012)))
+    x: Math.round(vw() * 0.5) - BUDDY_HALF,
+    y: Math.max(4, Math.min(12, Math.round(vh() * 0.008)))
   };
 }
-function centerPoint() { return { x: Math.round(vw() * 0.5) - 14, y: Math.round(vh() * 0.44) }; }
+function centerPoint() { return { x: Math.round(vw() * 0.5) - BUDDY_HALF, y: Math.round(vh() * 0.42) }; }
 
 // State fisik Buddy
 let pos = homePoint();
@@ -108,6 +112,11 @@ let isSpeaking = false;
 let currentAudio = null;
 let earlyPromise = null;
 let isBusy = false;
+let isDictating = false;
+const MAX_DICTATION_QUEUE = 8;
+let utteranceQueue = [];
+let queueDraining = false;
+let dictationEpoch = 0;
 
 // Drag & Hover
 let isDown = false;
@@ -151,6 +160,7 @@ function flyTo(tx, ty, opts = {}) {
     pos.x = ex;
     pos.y = ey;
     anchor = { x: ex, y: ey };
+    applyBuddyTransform(pos.x, pos.y, 0, 1);
     if (opts.onArrive) opts.onArrive();
     return;
   }
@@ -173,16 +183,69 @@ function flyTo(tx, ty, opts = {}) {
     dur,
     onArrive: opts.onArrive || null
   };
+  trailLayer.classList.add('active');
+  for (let i = 0; i < trailDots.length; i++) {
+    trailDots[i].style.display = 'block';
+  }
+  ensureFrameLoop();
 }
 
 function clearTrail() {
+  trailLayer.classList.remove('active');
   for (let i = 0; i < trailDots.length; i++) {
     trailDots[i].style.opacity = '0';
+    trailDots[i].style.display = 'none';
   }
 }
 
-// ─── Render Loop 60fps ──────────────────────────────────────────────────────
+// ─── Render Loop 60fps On-Demand (0 FPS saat idle, full 60fps saat animasi) ─
+let rafId = null;
+let lastRootTf = '';
+let lastVisualTf = '';
+let lastFlipLeft = null;
+let lastFlipUp = null;
+
+function applyBuddyTransform(renderX, renderY, tilt = 0, scale = 1) {
+  const flipLeft = renderX > vw() - 340;
+  const flipUp = renderY > vh() - 150;
+  if (flipLeft !== lastFlipLeft) {
+    rootEl.classList.toggle('flip-left', flipLeft);
+    lastFlipLeft = flipLeft;
+  }
+  if (flipUp !== lastFlipUp) {
+    rootEl.classList.toggle('flip-up', flipUp);
+    lastFlipUp = flipUp;
+  }
+  const rootTf = `translate3d(${renderX.toFixed(1)}px, ${renderY.toFixed(1)}px, 0)`;
+  if (rootTf !== lastRootTf) {
+    rootEl.style.transform = rootTf;
+    lastRootTf = rootTf;
+  }
+  const visualTf = `rotate(${tilt.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+  if (visualTf !== lastVisualTf) {
+    visualEl.style.transform = visualTf;
+    lastVisualTf = visualTf;
+  }
+}
+
+function needsAnimationFrame(now) {
+  return Boolean(
+    flight ||
+    (orbitActive && !isDragging) ||
+    isDragging ||
+    now < shakeUntil ||
+    (bubbleAnim && bubbleAnim.style === 'say')
+  );
+}
+
+function ensureFrameLoop() {
+  if (rafId !== null) return;
+  rootEl.classList.add('is-animating');
+  rafId = requestAnimationFrame(frameLoop);
+}
+
 function frameLoop(now) {
+  rafId = null;
   let tilt = 0;
   let scale = 1;
   let renderX = pos.x;
@@ -215,7 +278,7 @@ function frameLoop(now) {
       const su = Math.min(1, Math.max(0, (sampleT - flight.start) / flight.dur));
       const tp = bezierPoint(flight, easeInOutCubic(su));
       const k = i / (TRAIL_COUNT - 1);
-      trailDots[i].style.transform = `translate3d(${(tp.x + 6).toFixed(1)}px, ${(tp.y + 6).toFixed(1)}px, 0)`;
+      trailDots[i].style.transform = `translate3d(${(tp.x + BUDDY_HALF - 3).toFixed(1)}px, ${(tp.y + BUDDY_HALF - 3).toFixed(1)}px, 0)`;
       trailDots[i].style.opacity = String((0.58 * (1 - k)).toFixed(2));
     }
 
@@ -247,12 +310,7 @@ function frameLoop(now) {
     renderX += Math.sin(now * 0.075) * 6;
   }
 
-  // Flip pill/bubble agar tidak pernah terpotong di tepi layar
-  rootEl.classList.toggle('flip-left', renderX > vw() - 340);
-  rootEl.classList.toggle('flip-up', renderY > vh() - 150);
-
-  rootEl.style.transform = `translate3d(${renderX.toFixed(1)}px, ${renderY.toFixed(1)}px, 0)`;
-  visualEl.style.transform = `rotate(${tilt.toFixed(1)}deg) scale(${scale.toFixed(3)})`;
+  applyBuddyTransform(renderX, renderY, tilt, scale);
 
   // Animasi ketik (type-on) untuk bubble jawaban
   if (bubbleAnim && bubbleAnim.style === 'say') {
@@ -265,9 +323,12 @@ function frameLoop(now) {
     }
   }
 
-  requestAnimationFrame(frameLoop);
+  if (needsAnimationFrame(now)) {
+    rafId = requestAnimationFrame(frameLoop);
+  } else {
+    rootEl.classList.remove('is-animating');
+  }
 }
-requestAnimationFrame(frameLoop);
 
 // ─── Helper UI & State ──────────────────────────────────────────────────────
 const ALL_STATES = ['idle', 'hover', 'pressed', 'listening', 'thinking', 'acting', 'dryrun', 'confirm', 'success', 'stopped', 'error'];
@@ -286,18 +347,52 @@ function triggerRipple() {
   setTimeout(() => rootEl.classList.remove('ripple'), 460);
 }
 
+function restingPillText() {
+  return isDictating ? 'Menulis…' : STAY_PILL_TEXT;
+}
+
+function setDictating(active, label = null) {
+  const next = Boolean(active);
+  const changed = next !== isDictating;
+  isDictating = next;
+  rootEl.classList.toggle('dictating', next);
+  if (vad) {
+    // Saat mode dikte aktif, beri jeda napas lebih panjang agar kalimat tidak terpotong cepat
+    vad.hangoverMs = next ? 650 : 320;
+    vad.maxUtteranceS = next ? 18.0 : 16.0;
+  }
+  if (!next && changed) {
+    utteranceQueue.length = 0;
+    dictationEpoch++;
+  }
+  if (next && (changed || label)) {
+    orbitActive = false;
+    setState('listening');
+    showPill(label || 'Menulis…');
+  } else if (!next && changed && !isBusy) {
+    showPill('');
+  }
+}
+
 function showPill(text, autoHideMs = 0) {
   if (hidePillTimer) clearTimeout(hidePillTimer);
   const raw = String(text || '').replace(/\s+/g, ' ').trim();
   if (!raw) {
-    statusPill.classList.add('hidden');
+    // Saat stay di dekat kamera, tampilkan pill kaca "Listening" (atau "Menulis…" saat mode dikte aktif!)
+    pillText.textContent = restingPillText();
+    statusPill.classList.remove('hidden');
     return;
   }
   // Jaga pill selalu ringkas & rapi (maks 32 karakter)
   pillText.textContent = raw.length > 32 ? raw.slice(0, 31).trimEnd() + '…' : raw;
   statusPill.classList.remove('hidden');
   if (autoHideMs > 0) {
-    hidePillTimer = setTimeout(() => statusPill.classList.add('hidden'), autoHideMs);
+    hidePillTimer = setTimeout(() => {
+      if (!isBusy) {
+        pillText.textContent = restingPillText();
+        statusPill.classList.remove('hidden');
+      }
+    }, autoHideMs);
   }
 }
 
@@ -314,6 +409,7 @@ function showBubble(text, style = 'say', durationMs = 4500) {
   if (style === 'say') {
     bubbleEl.textContent = '';
     bubbleAnim = { fullText: clean, style: 'say', start: performance.now() };
+    ensureFrameLoop();
   } else {
     bubbleAnim = null;
     bubbleEl.textContent = clean;
@@ -347,7 +443,8 @@ function scheduleHome(delayMs = 2600) {
     if (isBusy || isDragging || modeState === 'listening' || modeState === 'confirm') return;
     const h = homePoint();
     orbitActive = false;
-    setState('idle');
+    setState(isDictating ? 'listening' : 'idle');
+    showPill('');
     flyTo(h.x, h.y, { duration: 480 });
   }, delayMs);
 }
@@ -357,58 +454,36 @@ function handleCursorEvent(evt) {
   if (!evt) return;
   if (returnHomeTimer) clearTimeout(returnHomeTimer);
 
+  if (evt.type === 'activate') {
+    orbitActive = false;
+    setState('listening');
+    triggerRipple();
+    showPill(evt.label || 'Listening', 1600);
+    return;
+  }
+
   if (evt.type === 'thinking') {
+    // Tetap tenang di dekat kamera saat mencari target (hanya terbang setelah target ditemukan!)
+    orbitActive = false;
     setState('thinking');
     showPill(evt.label || 'Berpikir…');
-    const c = centerPoint();
-    orbitCenter = c;
-    flyTo(c.x, c.y, {
-      duration: 320,
-      onArrive: () => {
-        if (modeState === 'thinking') {
-          orbitStart = performance.now();
-          orbitActive = true;
-        }
-      }
-    });
+    return;
+  }
+
+  if (evt.type === 'dictation') {
+    setDictating(Boolean(evt.active), evt.label || null);
     return;
   }
 
   if (evt.type === 'motion') {
-    // Gerakan ekspresif untuk scroll / buka app / ketik / tab / dll.
+    // Perintah simpel (scroll, buka/tutup app, shortcut): kursor TETAP diam di dekat kamera!
+    // Saat dikte berkelanjutan (continuous: true), kursor juga tetap tenang di dekat kamera.
     orbitActive = false;
     const cx = centerPoint().x;
-    const cy = centerPoint().y;
     setState(evt.dryRun ? 'dryrun' : 'acting');
-    if (evt.label) showPill(evt.label);
+    if (evt.label) showPill(evt.label, evt.kind === 'scroll' || evt.kind === 'shortcut' ? 1200 : 0);
 
-    if (evt.kind === 'scroll') {
-      const targetY = evt.direction === 'down' ? Math.round(vh() * 0.72) : Math.round(vh() * 0.24);
-      flyTo(cx, targetY, {
-        duration: 320,
-        onArrive: () => {
-          triggerRipple();
-          setState('success');
-          showPill(evt.label || 'Scroll selesai', 1100);
-          scheduleHome(1600);
-        }
-      });
-    } else if (evt.kind === 'launch') {
-      orbitCenter = { x: cx, y: cy };
-      flyTo(cx, cy, {
-        duration: 300,
-        onArrive: () => {
-          if (modeState === 'acting') {
-            orbitStart = performance.now();
-            orbitActive = true;
-          }
-        }
-      });
-    } else if (evt.kind === 'shortcut') {
-      const tx = Math.round(cx + (Math.random() * 140 - 70));
-      const ty = Math.round(cy + (Math.random() * 60 - 30));
-      flyTo(tx, ty, { duration: 240, onArrive: triggerRipple });
-    } else if (evt.kind === 'type') {
+    if (evt.kind === 'type' && !evt.continuous) {
       flyTo(cx - 120, Math.round(vh() * 0.54), {
         duration: 240,
         onArrive: () => flyTo(cx + 120, Math.round(vh() * 0.54), { duration: 360 })
@@ -422,12 +497,19 @@ function handleCursorEvent(evt) {
     const cssRect = toCssRect(evt.rect, evt);
     const cssPt = toCssCoord(evt.x ?? (evt.rect.x + evt.rect.w / 2), evt.y ?? (evt.rect.y + evt.rect.h / 2), evt);
     const variant = evt.state === 'confirm' ? 'confirm' : evt.dryRun ? 'dryrun' : 'live';
+    setState(evt.state || (evt.dryRun ? 'dryrun' : 'acting'));
+    showPill(evt.label || (evt.dryRun ? 'Simulasi target' : 'Menjalankan…'), variant === 'confirm' ? 0 : 1600);
+
+    // Untuk buka/tutup/kontrol aplikasi atau play/pause simpel, kursor tetap diam di dekat kamera!
+    if (evt.keepHome) {
+      if (!isBusy) scheduleHome(1400);
+      return;
+    }
+
     if (cssRect) {
       showTargetBox(cssRect, evt.label, variant, variant === 'confirm' ? 5000 : 1600);
     }
-    setState(evt.state || (evt.dryRun ? 'dryrun' : 'acting'));
-    showPill(evt.label || (evt.dryRun ? 'Simulasi target' : 'Menjalankan…'), variant === 'confirm' ? 0 : 1800);
-    flyTo(cssPt.x, cssPt.y, {
+    flyTo(cssPt.x - BUDDY_HALF, cssPt.y - BUDDY_HALF, {
       duration: 340,
       onArrive: () => {
         triggerRipple();
@@ -443,19 +525,33 @@ function handleCursorEvent(evt) {
 
   if (evt.type === 'say') {
     orbitActive = false;
-    const c = centerPoint();
+    const text = String(evt.text || '').trim();
     setState('success');
-    showPill('Justice King', 2600);
-    showBubble(evt.text, 'say', Math.max(4200, (evt.text || '').length * 48));
-    flyTo(c.x, Math.round(vh() * 0.48), { duration: 300 });
-    scheduleHome(Math.max(4800, (evt.text || '').length * 50));
+    // Jawaban singkat cukup di SATU pill kaca (tidak memunculkan pill kedua di bawahnya!)
+    if (text.length <= 32) {
+      showPill(text, 3200);
+      showBubble('');
+    } else {
+      showPill('Menjawab', 3200);
+      showBubble(text, 'say', Math.max(4200, text.length * 48));
+    }
+    if (!isBusy) scheduleHome(Math.max(2600, text.length * 45));
     return;
   }
 
   if (evt.type === 'stopped') {
     orbitActive = false;
     targetBox.classList.remove('visible');
+    utteranceQueue.length = 0;
+    dictationEpoch++;
+    isDictating = false;
+    rootEl.classList.remove('dictating');
+    if (vad) {
+      vad.hangoverMs = 320;
+      vad.maxUtteranceS = 16.0;
+    }
     shakeUntil = performance.now() + 340;
+    ensureFrameLoop();
     setState('stopped');
     showPill('Dihentikan.', 1800);
     scheduleHome(2100);
@@ -472,6 +568,7 @@ function handleCursorEvent(evt) {
     } else if (evt.state === 'error') {
       orbitActive = false;
       shakeUntil = performance.now() + 320;
+      ensureFrameLoop();
       setState('error');
       showPill(evt.label || 'Gagal', 2200);
       if (!flight) scheduleHome(2500);
@@ -490,9 +587,30 @@ function setCapture(on) {
   if (!isBusy && modeState === 'hover' && !on) setState('idle');
 }
 
-rootEl.addEventListener('mouseenter', () => setCapture(true));
-rootEl.addEventListener('mouseleave', () => { if (!isDragging) setCapture(false); });
-rootEl.addEventListener('pointerdown', (e) => {
+// Hover & Klik pada awan (buka dashboard) maupun pill kaca (tombol Stop aktif!)
+visualEl.addEventListener('mouseenter', () => setCapture(true));
+visualEl.addEventListener('mouseleave', () => { if (!isDragging) setCapture(false); });
+statusPill.addEventListener('mouseenter', () => setCapture(true));
+statusPill.addEventListener('mouseleave', () => { if (!isDragging) setCapture(false); });
+
+if (pillStopBtn) {
+  pillStopBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
+  pillStopBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    utteranceQueue.length = 0;
+    dictationEpoch++;
+    stopSpeaking();
+    fetch('/api/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Tombol Stop pada pill ditekan' })
+    }).catch(() => {});
+  });
+}
+
+visualEl.addEventListener('pointerdown', (e) => {
   isDown = true;
   isDragging = false;
   orbitActive = false;
@@ -500,20 +618,21 @@ rootEl.addEventListener('pointerdown', (e) => {
   clearTrail();
   dragStart = { x: e.clientX, y: e.clientY };
   dragOffset = { x: e.clientX - pos.x, y: e.clientY - pos.y };
-  try { rootEl.setPointerCapture(e.pointerId); } catch (_) {}
+  try { visualEl.setPointerCapture(e.pointerId); } catch (_) {}
   setState('pressed');
   e.preventDefault();
 });
-rootEl.addEventListener('pointermove', (e) => {
+visualEl.addEventListener('pointermove', (e) => {
   if (!isDown) return;
   if (Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y) > 5) isDragging = true;
   if (isDragging) {
-    pos.x = Math.max(12, Math.min(vw() - 32, e.clientX - dragOffset.x));
-    pos.y = Math.max(12, Math.min(vh() - 32, e.clientY - dragOffset.y));
+    pos.x = Math.max(12, Math.min(vw() - 80, e.clientX - dragOffset.x));
+    pos.y = Math.max(4, Math.min(vh() - 108, e.clientY - dragOffset.y));
     anchor = { ...pos };
+    ensureFrameLoop();
   }
 });
-rootEl.addEventListener('pointerup', () => {
+visualEl.addEventListener('pointerup', () => {
   if (!isDown) return;
   isDown = false;
   if (!isDragging && hasElectron) {
@@ -533,8 +652,25 @@ function stopSpeaking() {
   isSpeaking = false;
 }
 
+function shouldSpeakReply(reply, result = null) {
+  if (result && result.silent) return false;
+  if (result && result.needsConfirmation) return true;
+  const clean = String(reply || '').trim().toLowerCase().replace(/[.!?…]+$/g, '');
+  if (!clean) return false;
+  // Jangan pernah mengucapkan "Selesai." di semua perintah!
+  if (clean === 'selesai' || clean === 'simulasi selesai' || clean === 'menulis') return false;
+  return true;
+}
+
+function normalizeSpokenText(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/\bya\s*\/\s*batal\b/gi, 'ya atau batal')
+    .replace(/\s+\/\s+/g, ' atau ');
+}
+
 function speak(text) {
-  const clean = String(text || '').trim();
+  const clean = normalizeSpokenText(text);
   if (!clean) return Promise.resolve();
   stopSpeaking();
   isSpeaking = true;
@@ -542,7 +678,7 @@ function speak(text) {
     let settled = false;
     const audio = new Audio(`/api/tts?text=${encodeURIComponent(clean)}`);
     currentAudio = audio;
-    const safetyTimer = setTimeout(done, 6000);
+    const safetyTimer = setTimeout(done, Math.min(10000, Math.max(6000, clean.length * 110)));
     function done() {
       if (settled) return;
       settled = true;
@@ -593,65 +729,132 @@ async function fetchWithTimeout(url, opts = {}, timeoutMs = 10000) {
   }
 }
 
-async function transcribeWav(wavBuf, early = false) {
+async function transcribeWav(wavBuf, early = false, mode = '') {
+  const params = new URLSearchParams();
+  if (early) params.set('early', '1');
+  if (mode) params.set('mode', mode);
+  const qs = params.toString();
   const res = await fetchWithTimeout(
-    early ? '/api/voice?early=1' : '/api/voice',
+    qs ? `/api/voice?${qs}` : '/api/voice',
     {
       method: 'POST',
       headers: { 'Content-Type': 'audio/wav' },
       body: wavBuf
     },
-    8000
+    mode === 'dictation' ? 10000 : 8000
   );
   if (!res.ok) return { text: '', engine: 'error', latencyMs: 0 };
   const data = await res.json();
   return { text: (data?.text || '').trim(), engine: data?.engine || '', latencyMs: data?.latencyMs || 0 };
 }
 
-async function handleUtterance(samples) {
-  if (!samples || !audioCtx || isBusy) return;
+function enqueueUtterance(samples, prefetchedEarly = null) {
+  if (!samples || !audioCtx) return;
   const durSec = samples.length / audioCtx.sampleRate;
-  // Buang klik/pop mic yang terlalu pendek (<0.38s) agar tidak membakar kuota STT
-  if (durSec < 0.38) {
-    setState('idle');
-    showPill('');
+  const minDur = isDictating ? 0.30 : 0.38;
+  // Buang klik/pop mic yang terlalu pendek agar tidak membakar kuota STT
+  if (durSec < minDur) {
+    if (!isBusy && !isDictating) {
+      setState('idle');
+      showPill('');
+    }
     return;
   }
 
-  // Hemat kuota Groq Whisper: jika rekaman panjang (>5.5s) saat speaker sedang memutar video,
-  // itu hampir pasti narasi/storytelling YouTube -> buang lokal tanpa memanggil API STT!
-  if (durSec > 5.5) {
+  // Dalam mode dikte: antrikan FIFO & mulai STT lebih awal agar 0 kata hilang saat user bicara panjang!
+  if (isDictating) {
+    if (utteranceQueue.length >= MAX_DICTATION_QUEUE) return;
+    const item = {
+      samples,
+      durSec,
+      mode: 'dictation',
+      epoch: dictationEpoch,
+      sttPromise: hasGroqKey
+        ? transcribeWav(encodeWav16k(samples, audioCtx.sampleRate), false, 'dictation').catch(() => ({ text: '' }))
+        : null
+    };
+    utteranceQueue.push(item);
+    drainUtteranceQueue();
+    return;
+  }
+
+  if (isBusy) return;
+  const item = {
+    samples,
+    durSec,
+    mode: '',
+    epoch: dictationEpoch,
+    earlyPromise: prefetchedEarly,
+    sttPromise: null
+  };
+  utteranceQueue.push(item);
+  drainUtteranceQueue();
+}
+
+async function drainUtteranceQueue() {
+  if (queueDraining) return;
+  queueDraining = true;
+  try {
+    while (utteranceQueue.length > 0) {
+      const item = utteranceQueue.shift();
+      if (!item || item.epoch !== dictationEpoch) continue;
+      await processUtteranceItem(item);
+    }
+  } finally {
+    queueDraining = false;
+  }
+}
+
+let lastTailCheckAtMs = 0;
+
+async function processUtteranceItem(item) {
+  let { samples, durSec } = item;
+  const { mode } = item;
+  const dictMode = mode === 'dictation' || isDictating;
+
+  // Saat speaker memutar video YouTube berisik & rekaman > 5.5s (VAD terus terbuka karena suara video),
+  // JANGAN langsung membuang seluruh rekaman! Ambil 3.2 detik terakhir tempat user mengucapkan "stop/pause/jeda"
+  // (dibatasi cooldown 3s agar kuota Groq Whisper tetap hemat).
+  if (!dictMode && durSec > 5.5) {
     try {
       const spk = await fetchWithTimeout('/api/speaker', {}, 800).then((r) => r.json());
       if (spk && spk.active) {
-        setState('idle');
-        showPill('');
-        return;
+        const now = Date.now();
+        if (durSec > 16.5 || (now - lastTailCheckAtMs) < 3000) {
+          setState('idle');
+          showPill('');
+          return;
+        }
+        lastTailCheckAtMs = now;
+        const tailLen = Math.min(samples.length, Math.round(audioCtx.sampleRate * 3.2));
+        if (tailLen > 0 && samples.length > tailLen) {
+          samples = samples.slice(samples.length - tailLen);
+          durSec = tailLen / audioCtx.sampleRate;
+        }
       }
     } catch (_) {}
   }
 
   isBusy = true;
   if (returnHomeTimer) clearTimeout(returnHomeTimer);
+  if (!isDictating) showPill('');
 
-  // Langsung tampilkan state berpikir di posisi dekat kamera tanpa lompat-lompat sebelum perintah dikenali
-  showPill('');
   try {
     let sttRes;
-    // PENTING: Hanya pakai earlyPromise bila mode OFFLINE murni!
-    // Saat Groq aktif, kirim penuh langsung ke whisper-large-v3 (~375ms)!
-    if (!hasGroqKey && earlyPromise) {
-      sttRes = await earlyPromise;
-      earlyPromise = null;
+    if (item.sttPromise) {
+      sttRes = await item.sttPromise;
+    } else if (!hasGroqKey && item.earlyPromise) {
+      sttRes = await item.earlyPromise;
     } else {
-      earlyPromise = null;
-      sttRes = await transcribeWav(encodeWav16k(samples, audioCtx.sampleRate), false);
+      sttRes = await transcribeWav(encodeWav16k(samples, audioCtx.sampleRate), false, dictMode ? 'dictation' : '');
     }
 
+    if (item.epoch !== dictationEpoch) return;
     const transcript = (sttRes?.text || '').trim();
     if (!transcript) {
       orbitActive = false;
-      setState('idle');
+      setState(isDictating ? 'listening' : 'idle');
+      if (isDictating) showPill('Menulis…');
       return;
     }
 
@@ -663,43 +866,63 @@ async function handleUtterance(samples) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: transcript, source: 'voice' })
       },
-      12000
+      dictMode ? 20000 : 22000
     );
     const result = await cmdRes.json();
+    if (item.epoch !== dictationEpoch) return;
+
+    if (result && typeof result.dictating === 'boolean') {
+      if (result.dictating !== isDictating) {
+        setDictating(result.dictating, result.dictating ? 'Menulis…' : null);
+      }
+    }
 
     // Silent ignore: ini suara YouTube / narasi / storytelling — tetap diam tenang 100%!
     if (result && result.ignored) {
       orbitActive = false;
-      setState('idle');
+      setState(isDictating ? 'listening' : 'idle');
       showPill('');
       return;
     }
 
-    // Baru tampilkan transkrip singkat setelah terkonfirmasi bukan suara video!
-    showBubble(`“${transcript}”`, 'transcript', 1800);
-
+    // Tampilkan semua status hanya di SATU pill kaca (tanpa memunculkan pill transkrip kedua di bawahnya!)
     if (result && result.reply) {
+      const replyStr = String(result.reply).trim();
       if (result.source === 'local-fallback') {
         showPill('Tidak bisa.', 1800);
+      } else if (result.needsConfirmation) {
+        showPill(replyStr.length <= 32 ? replyStr : 'Ya atau batal?', 4500);
       } else if (result.kind === 'chat' || result.kind === 'answer' || result.kind === 'unknown') {
-        showBubble(result.reply, 'say', Math.max(4200, result.reply.length * 48));
-        showPill('Menjawab', 1600);
+        if (replyStr.length <= 32) {
+          showPill(replyStr, 3200);
+          showBubble('');
+        } else {
+          showBubble(replyStr, 'say', Math.max(4200, replyStr.length * 48));
+          showPill('Menjawab', 2200);
+        }
+      } else if (result.dictating && replyStr === 'Menulis…') {
+        showPill('Menulis…');
+      } else if (result.dictating) {
+        showPill(replyStr, 950);
       } else {
-        showPill(result.reply, 1600);
+        showPill(replyStr, 1400);
       }
-      await speak(result.reply);
+      if (shouldSpeakReply(replyStr, result)) {
+        await speak(replyStr);
+      }
     }
 
     if (result && result.ok && !result.needsConfirmation) {
-      setState('success');
-      if (!flight) scheduleHome(result.kind === 'chat' || result.kind === 'answer' ? 4800 : 2000);
+      setState(isDictating ? 'listening' : 'success');
+      if (!flight && !isDictating) scheduleHome(result.kind === 'chat' || result.kind === 'answer' ? 4800 : 2000);
     }
   } catch (err) {
     orbitActive = false;
     shakeUntil = performance.now() + 300;
+    ensureFrameLoop();
     setState('error');
     showPill('Gagal memproses', 1800);
-    scheduleHome(2200);
+    if (!isDictating) scheduleHome(2200);
   } finally {
     isBusy = false;
   }
@@ -710,6 +933,7 @@ async function initAudio() {
   try {
     const st = await fetch('/api/status').then((r) => r.json());
     hasGroqKey = Boolean(st?.stt?.hasGroqKey);
+    if (st?.dictation?.active) setDictating(true, 'Menulis…');
   } catch (_) {}
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
@@ -726,7 +950,7 @@ async function initAudio() {
       marginDb: 13.0,
       minDb: -38.0,
       startMs: 90,
-      hangoverMs: 450,    // Cukup agar jeda alami "buka ... YouTube" tidak terpotong dua!
+      hangoverMs: 320,    // Lebih sigap (~130ms lebih cepat) tanpa memotong jeda wajar "buka ... YouTube"!
       noiseEscapeMs: 700,
       earlyPauseMs: 220
     });
@@ -738,19 +962,22 @@ async function initAudio() {
     silentGain.gain.value = 0;
 
     worklet.port.onmessage = (event) => {
-      if (isSpeaking || isBusy) return;
+      if (isSpeaking) return;
+      if (isBusy && !isDictating) return;
       const events = vad.feed(event.data);
       for (const ev of events) {
         if (ev.kind === 'start') {
           earlyPromise = null;
           // Tetap diam di dekat kamera tanpa pill "Mendengarkan…" sebelum ada tugas
-        } else if (ev.kind === 'early' && !hasGroqKey) {
-          // Early transcription HANYA bila murni offline ONNX!
+        } else if (ev.kind === 'early' && !hasGroqKey && !isDictating) {
+          // Early transcription HANYA bila murni offline ONNX di luar mode dikte!
           earlyPromise = transcribeWav(encodeWav16k(ev.samples, audioCtx.sampleRate), true).catch(() => ({ text: '' }));
         } else if (ev.kind === 'early-cancel') {
           earlyPromise = null;
         } else if (ev.kind === 'end') {
-          handleUtterance(ev.samples);
+          const ep = earlyPromise;
+          earlyPromise = null;
+          enqueueUtterance(ev.samples, ep);
         }
       }
     };
@@ -778,6 +1005,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const home = homePoint();
   pos = { ...home };
   anchor = { ...home };
+  applyBuddyTransform(pos.x, pos.y, 0, 1);
   setState('idle');
   showPill('');
   setTimeout(initAudio, 250);
@@ -789,5 +1017,6 @@ window.addEventListener('resize', () => {
     const home = homePoint();
     pos = { ...home };
     anchor = { ...home };
+    applyBuddyTransform(pos.x, pos.y, 0, 1);
   }
 });

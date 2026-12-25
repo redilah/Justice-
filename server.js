@@ -16,6 +16,7 @@ const mcp = require('./core/mcpServer');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const KURSOR_PATH = path.join(__dirname, 'Kursor.svg');
+let cachedKursorSvg = null;
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=UTF-8',
@@ -72,15 +73,23 @@ function sendJson(res, status, data) {
 
 function createServer(sessionInstance = null) {
   const session = sessionInstance || new JusticeSession();
-  const sseClients = new Set();
+  const sseClients = new Set(); // { res, channel }
 
   function broadcast(event, payload) {
-    const msg = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-    for (const res of sseClients) {
+    if (sseClients.size === 0) return;
+    let msg = null;
+    for (const client of sseClients) {
+      // Dashboard tidak mendengarkan event `cursor` / `tts-stop`, hemat serialisasi & TCP write!
+      if (client.channel === 'dashboard' && (event === 'cursor' || event === 'tts-stop')) {
+        continue;
+      }
+      if (msg === null) {
+        msg = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+      }
       try {
-        res.write(msg);
+        client.res.write(msg);
       } catch (_) {
-        sseClients.delete(res);
+        sseClients.delete(client);
       }
     }
   }
@@ -112,14 +121,18 @@ function createServer(sessionInstance = null) {
     try {
       // Realtime SSE stream
       if (req.method === 'GET' && pathname === '/api/events') {
+        const channel = reqUrl.searchParams.get('channel') || 'all';
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=UTF-8',
           'Cache-Control': 'no-cache',
           Connection: 'keep-alive'
         });
         res.write(`event: state\ndata: ${JSON.stringify(session.getStatus())}\n\n`);
-        sseClients.add(res);
-        req.on('close', () => sseClients.delete(res));
+        const client = { res, channel };
+        sseClients.add(client);
+        const cleanup = () => sseClients.delete(client);
+        req.on('close', cleanup);
+        res.on('error', cleanup);
         return;
       }
 
@@ -148,8 +161,10 @@ function createServer(sessionInstance = null) {
       if (req.method === 'POST' && pathname === '/api/voice') {
         const wavBuf = await parseRawBody(req);
         const early = reqUrl.searchParams.get('early') === '1';
+        const mode = reqUrl.searchParams.get('mode') || '';
         const out = await stt.transcribe(wavBuf, {
           early,
+          mode,
           onFallback: (msg) => session.logActivity(`Fallback STT lokal aktif (${msg})`, 'mic')
         });
         return sendJson(res, 200, out);
@@ -227,8 +242,37 @@ function createServer(sessionInstance = null) {
 
       // Universal Local OCR Scan (Windows.Media.Ocr)
       if (req.method === 'POST' && pathname === '/api/ocr') {
-        const out = await session.native.scanOcr();
+        const body = await parseJsonBody(req);
+        const hasRegion = body && body.w > 20 && body.h > 20;
+        const out = await session.native.scanOcr(hasRegion ? { x: body.x || 0, y: body.y || 0, w: body.w, h: body.h } : null);
         return sendJson(res, 200, out);
+      }
+
+      // Universal Visual Grounding (Groq Vision $0 Free Tier — 2-Stage Set-of-Mark Grid!)
+      if (req.method === 'POST' && pathname === '/api/vision/locate') {
+        const body = await parseJsonBody(req);
+        const fg = await session.native.getForeground().catch(() => null);
+        let out;
+        if (typeof session.native.captureGrid === 'function' && typeof session.visionGrounder.locateWithGrid === 'function') {
+          out = await session.visionGrounder.locateWithGrid(session.native, body.target || '', { windowRect: fg?.rect || null });
+          if (out && out.capture) delete out.capture;
+        } else {
+          const cap = await session.native.captureScreen({ maskPasswords: true, maxEdge: 1024, quality: 68 });
+          out = await session.visionGrounder.locateTarget(cap, body.target || '', { windowRect: fg?.rect || null });
+        }
+        return sendJson(res, 200, out);
+      }
+
+      // Self-Learning UI Cache
+      if (req.method === 'GET' && pathname === '/api/cache') {
+        return sendJson(res, 200, {
+          ok: true,
+          stats: session.uiCache.getStats(),
+          entries: session.uiCache.list()
+        });
+      }
+      if (req.method === 'DELETE' && pathname === '/api/cache') {
+        return sendJson(res, 200, session.uiCache.clear());
       }
 
       // Vision ChangeGate
@@ -269,7 +313,13 @@ function createServer(sessionInstance = null) {
         return sendJson(res, 200, { ok: true, entry });
       }
 
-      // Memori gemini.md
+      // Aktivasi cepat dari Global Hotkey (Ctrl+J)
+      if (req.method === 'POST' && pathname === '/api/activate') {
+        session.emit('cursor', { type: 'activate', label: 'Listening' });
+        return sendJson(res, 200, { ok: true, activated: true });
+      }
+
+      // Memori lokal Justice King (data/memory.md)
       if (req.method === 'GET' && pathname === '/api/memory') {
         return sendJson(res, 200, { ok: true, entries: memory.listEntries() });
       }
@@ -293,11 +343,14 @@ function createServer(sessionInstance = null) {
         return sendJson(res, 200, rpcRes || { ok: true });
       }
 
-      // Asset Kursor.svg
+      // Asset Kursor.svg (di-cache di memori agar tidak baca disk berulang)
       if (req.method === 'GET' && pathname === '/Kursor.svg') {
-        const svg = fs.readFileSync(KURSOR_PATH);
-        res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
-        res.end(svg);
+        if (!cachedKursorSvg) cachedKursorSvg = fs.readFileSync(KURSOR_PATH);
+        res.writeHead(200, {
+          'Content-Type': 'image/svg+xml',
+          'Cache-Control': 'public, max-age=86400'
+        });
+        res.end(cachedKursorSvg);
         return;
       }
 
@@ -337,7 +390,8 @@ function startServer(options = {}) {
     if (options.bootNative !== false) {
       ctx.session.init().catch(() => {});
     }
-    if (options.prewarmTts !== false) {
+    // TTS "Selesai." dimatikan secara desain; prewarm hanya jalan bila diminta eksplisit
+    if (options.prewarmTts === true) {
       tts.prewarm().catch(() => {});
     }
   });

@@ -54,7 +54,16 @@ const config = {
   // Groq Free-Tier Router ($0 Free Tier, 0 MB RAM laptop Intel N100)
   // Hanya dipanggil bila perintah cepat lokal 0ms tidak langsung cocok.
   GROQ_ROUTER_ENABLED: parseBool(process.env.JUSTICE_GROQ_ROUTER, true),
-  GROQ_ROUTER_MODEL: process.env.GROQ_ROUTER_MODEL || 'openai/gpt-oss-20b',
+  GROQ_ROUTER_MODEL: process.env.GROQ_ROUTER_MODEL || 'openai/gpt-oss-120b',
+  GROQ_ROUTER_FALLBACK_MODELS: process.env.GROQ_ROUTER_FALLBACK_MODELS
+    ? String(process.env.GROQ_ROUTER_FALLBACK_MODELS).split(',').map((s) => s.trim()).filter(Boolean)
+    : ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b'],
+  // Groq Free-Tier Universal Vision Grounder ($0 Free Tier, fallback hanya saat UIA + OCR gagal!)
+  GROQ_VISION_ENABLED: parseBool(process.env.JUSTICE_GROQ_VISION, true),
+  GROQ_VISION_MODEL: process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b',
+  UI_CACHE_ENABLED: parseBool(process.env.JUSTICE_UI_CACHE, true),
+  UI_CACHE_FILE: path.join(__dirname, 'data', 'ui_cache.json'),
+  VISION_VERIFY_CHANGE_THRESHOLD: 0.35,
   SPEAKER_PEAK_THRESHOLD: Number(process.env.SPEAKER_PEAK_THRESHOLD) || 0.04,
 
   // Edge Neural TTS ($0)
@@ -66,16 +75,18 @@ const config = {
   USER_INTERRUPT_YIELD: parseBool(process.env.JUSTICE_INTERRUPT_YIELD, true),
   KILLSWITCH_WINDOW_MS: 1000,
   MAX_TYPE_CHARS: 1000,
-  TYPE_GAP_MS: 15,
+  TYPE_GAP_MS: 3,
+  DICTATION_TYPE_GAP_MS: 3,
+  DICTATION_IDLE_TIMEOUT_MS: 10 * 60 * 1000,
 
   // Capture ChangeGate
   VISION_INTERVAL_MS: Number(process.env.VISION_INTERVAL_MS) || 1200,
   CHANGE_GATE_THRESHOLD: 1.5,
   CHANGE_GATE_HEARTBEAT_MS: 2000,
 
-  // Branding
+  // Branding & Runtime Memory (terpisah dari rule file GEMINI.md)
   ORANGE_COLOR: '#F59E0B',
-  MEMORY_FILE: path.join(__dirname, 'gemini.md')
+  MEMORY_FILE: path.join(__dirname, 'data', 'memory.md')
 };
 
 module.exports = config;
